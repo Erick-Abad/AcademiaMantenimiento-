@@ -1,0 +1,10 @@
+ACADEMIA TECNICA DE ENVASADO V2
+Despliegue:
+- Ejecutar localmente con `node server.js` y abrir http://localhost:3000.
+- En Render, crear un Web Service con `render.yaml`. El servicio requiere un disco persistente montado en `/var/data`; sin él, los resultados pueden perderse al reiniciar o desplegar.
+- Los resultados se guardan en `/var/data/results.json`, sin base de datos. El progreso de capítulos continúa guardándose localmente por navegador.
+
+Dos manuales, 8 capítulos y 30 preguntas por manual. 10 preguntas por intento, 70/100 para aprobar. No se repiten preguntas del intento inmediatamente anterior del mismo CN y manual. Los intentos posteriores pueden repetir preguntas.
+El historial compartido conserva una sola nota (la más alta) por CN y manual. Una nueva nota inferior no reemplaza la nota guardada. El historial puede consultarse desde cualquier computador y exportarse a CSV.
+IMPORTANTE: el historial es público y contiene CN, nombres y notas; cualquier persona que conozca la dirección puede consultarlo. El CN no se autentica y la nota se calcula en el navegador, por lo que este prototipo no es adecuado para datos personales sensibles ni certificación oficial. Usar datos ficticios hasta contar con autorización, controles de acceso y validación de identidad adecuados.
+Material de estudio preliminar. Verificar vigencia de ambas fuentes en Acadia; faltan cuatro anexos LOTOTO. No habilita trabajos ni sustituye procedimientos oficiales o autorizacion de Seguridad.
