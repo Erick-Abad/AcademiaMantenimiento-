@@ -1,82 +1,410 @@
-const app=document.getElementById('app');const key='academia-piloto-v2';let db={done:[],history:[],modules:[[],[]]};try{db=JSON.parse(localStorage.getItem(key))||db}catch{}function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{}}function show(html){app.innerHTML=html;window.scrollTo(0,0)}const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const pic=(name,alt)=>`<img class="photo" src="assets/${name}.png" alt="${alt}" onclick="document.getElementById('zoomimg').src=this.src;document.getElementById('zoom').showModal()"><small>Imagen original del procedimiento · toca para ampliar</small>`;const flip=(front,back)=>`<button class="flip" onclick="this.textContent=this.dataset.back;this.disabled=true" data-back="${esc(back)}">${front}<br><small>Toca para descubrir</small></button>`;const practice=(q,opts,correct,feedback)=>`<div class="panel" style="background:#f1f7f8"><div class="tag" style="color:#16796e">RETO DE APRENDIZAJE</div><h3>${q}</h3><div class="choices">${opts.map((o,i)=>`<button class="choice" onclick="this.parentNode.nextElementSibling.textContent=${i===correct?'\'¡Correcto! \'':'\'Revisa el contenido. \''}+${JSON.stringify(feedback).replace(/"/g,'&quot;')}">${o}</button>`).join('')}</div><div class="feedback" aria-live="polite"></div></div>`;
-let lessons=[['Objetivo y alcance','Comprende para quién aplica','<div class="grid"><div class="panel"><div class="big">◎</div><h3>Objetivo</h3>Establecer requisitos y criterios básicos para la adecuada intervención de maquinarias y equipos, garantizando la seguridad del personal.</div><div class="panel"><div class="big">↔</div><h3>Alcance mundial</h3>Todos los trabajos realizados por empleados y contratistas en las distintas instalaciones.</div></div><div class="notice">Para las especificaciones particulares de una máquina consulta su ficha LOTOTO disponible en el sitio.</div>'+practice('¿Dónde consultar los detalles particulares de la máquina?',['Ficha LOTOTO del equipo','Histórico de revisiones'],0,'La ficha específica contiene las particularidades.')],['DPA','Tres acciones para prevenir riesgos','<p>Durante todas las actividades se deben utilizar estrictamente los EPP requeridos y aplicar DPA para identificar y evaluar los riesgos asociados.</p><div class="grid">'+flip('01 · DETENTE','Detente: primera acción de DPA.')+flip('02 · PIENSA','Piensa: segunda acción de DPA.')+flip('03 · ACTÚA','Actúa: tercera acción de DPA.')+'</div>'+practice('¿Cuál es la finalidad de DPA?',['Identificar y evaluar riesgos','Registrar la producción'],0,'DPA se aplica para identificar y evaluar riesgos.')],['EPP generales','Explora los equipos de protección',pic('general','Ejemplos de equipos de protección personal')+'<p>El EPP varía según el equipo a bloquear. Explora las imágenes originales y descubre las características.</p><div class="grid">'+flip('Guante anticorte nivel 5','Fibra HPPE con recubrimiento de nitrilo.')+flip('Guante TPR','Protección dorsal contra impacto.')+flip('Guante anticorte','HPPE o Dyneema.')+flip('Gorra antigolpes','Bump Cap con casco interno.')+flip('Casco dieléctrico','Con pantalla facial (visor).')+flip('Camisa ignífuga','Algodón tratado o fibra inherentemente resistente al fuego.')+flip('Pantalón ignífugo','100% fibra resistente al fuego.')+flip('Overol jardinero','Algodón o poliéster/algodón.')+flip('Guante de precisión','Recubrimiento de poliuretano (PU).')+flip('Botas de seguridad','Puntera de acero y suela antideslizante.')+flip('Manga','Manga de protección.')+'</div>'],['Protección ARC','Descubre los tres valores técnicos','<div class="grid">'+flip('Camisa · ARC Flash 2','9 cal/cm²')+flip('Pantalón · ARC Flash 3','25 cal/cm²')+flip('Chompa · ARC Flash 4','40 cal/cm²')+'</div><div class="notice">Valores reproducidos del PDF. No constituyen una selección de EPP para una tarea específica.</div>'+practice('¿Qué valor indica el documento para la chompa?',['9 cal/cm²','25 cal/cm²','40 cal/cm²'],2,'Chompa ARC Flash 4: 40 cal/cm².')],['Bloqueo de energías','Neumática, mecánica, vapor y agua',pic('energia','EPP para bloqueo de energía neumática, mecánica, vapor y agua')+'<div class="grid">'+['Guante anticorte nivel 5','Guante anticorte dorsal TPR','Manga de protección','Gorra antigolpes','Gafas de seguridad','Orejeras','Protector facial','Botas de seguridad'].map(t=>`<div class="tile" style="min-height:65px"><strong>✓ ${t}</strong></div>`).join('')+'</div>'],['Sustancias peligrosas','Compara los equipos de protección',pic('quimica','EPP para bloqueo de sustancias peligrosas')+'<div class="grid">'+['Guante de nitrilo protección química','Guante anticorte dorsal TPR','Manga de protección','Gorra antigolpes','Gafas de seguridad','Orejeras','Protector facial','Botas de seguridad'].map(t=>`<div class="tile" style="min-height:65px"><strong>✓ ${t}</strong></div>`).join('')+'</div>'+practice('¿Qué guante aparece específicamente en esta sección?',['Guante de nitrilo protección química','Guante de precisión PU'],0,'La sección incluye el guante de nitrilo de protección química.')],['Anomalías','Resuelve una situación real','<div class="notice"><strong>CASO:</strong> El dispositivo para realizar el bloqueo no funciona.</div><div class="grid">'+flip('1 · ¿Qué revisar?','Las condiciones del dispositivo de bloqueo.')+flip('2 · Si está en mal estado','Reportar inmediatamente al departamento correspondiente.')+flip('3 · ¿Qué solicitar?','El cambio del dispositivo.')+'</div>'+practice('El dispositivo está en mal estado. ¿Qué corresponde?',['Esperar al siguiente turno','Reportar inmediatamente y solicitar el cambio'],1,'El reporte debe ser inmediato y se debe solicitar el cambio.')],['Fuente y revisión','Consulta el documento original','<p>Documento GYE-ENV-LOT-014 · Colección Guayaquil Beer · Propietario Freddy Omar Marquez Silva. Revisión 005, 19/11/2026; aprobador Lenin Fernando Salinas Tamayo. Fecha de vigencia impresa: 12/05/2027; debe verificarse antes de uso oficial.</p><div class="notice">Los cuatro anexos se referencian pero no están incluidos: personal autorizado, árbol de decisión, ficha LOTOTO llenadora B y SAM de envasadora. No se enseñan pasos de bloqueo específicos sin esos anexos.</div><p><a href="https://ab-inbev.acadia.sysalli.com/browse/GYE-ENV-LOT-014/es-mx" target="_blank" rel="noopener">Consultar versión oficial en Acadia</a></p>'+[1,2,3].map(i=>`<details><summary>Ver página original ${i}</summary>${pic('pagina-'+i,'Página '+i+' del documento original')}</details>`).join('')]];
-function moduleHome(){show(`<section class="hero"><div class="tag">MÓDULO ${moduleId+1} / LÍNEA 1</div><h1>${titles[moduleId]}</h1><p>Explora el procedimiento, descubre las tarjetas interactivas y pon a prueba tus conocimientos.</p><button onclick="lesson(${lessons.findIndex((_,i)=>!db.done.includes(i))<0?0:lessons.findIndex((_,i)=>!db.done.includes(i))})">Continuar aprendizaje →</button></section><div class="panel"><div class="row"><strong>Tu progreso de estudio</strong><strong>${db.done.length} / ${lessons.length} capítulos</strong></div><div class="track"><div class="fill" style="width:${db.done.length/lessons.length*100}%"></div></div></div><div class="notice">Piloto educativo basado en el PDF disponible. Vigencia pendiente de validación; anexos LOTOTO no incluidos. No autoriza intervenciones.</div><div class="grid">${lessons.map((l,i)=>`<button class="tile" onclick="lesson(${i})"><span class="num">${String(i+1).padStart(2,'0')} ${db.done.includes(i)?'✓':''}</span><strong>${l[0]}</strong><small>${l[1]}</small></button>`).join('')}</div><div class="panel row"><div><h2>¿Listo para el examen?</h2><p>10 preguntas · 70/100 para aprobar · intentos ilimitados</p></div><button onclick="register()">Iniciar evaluación →</button></div><button class="secondary" onclick="historyPage()">Historial local de resultados</button>`)}function lesson(i){let l=lessons[i];show(`<button class="secondary" onclick="moduleHome()">← Capítulos</button><div class="panel"><div class="tag" style="color:#16796e">CAPÍTULO ${i+1} DE ${lessons.length}</div><h1>${l[0]}</h1><p class="muted">${l[1]}</p>${l[2]}</div><div class="row"><button class="secondary" onclick="${i?'lesson('+(i-1)+')':'moduleHome()'}">← Anterior</button><button onclick="complete(${i})">Marcar estudiado y continuar →</button></div>`)}function complete(i){if(!db.done.includes(i))db.done.push(i);save();i+1<lessons.length?lesson(i+1):moduleHome()}
-const raw=[
-['¿Cuál es el objetivo del procedimiento?','Garantizar la seguridad durante la intervención','Aumentar la velocidad de llenado','Controlar la calidad de botella','Reducir tiempos de producción'],
-['¿A quiénes aplica el procedimiento?','Empleados y contratistas','Solo operadores','Solo supervisores','Solo electricistas'],
-['¿Cuál es el alcance geográfico indicado?','Mundial','Solo Línea 1','Solo Guayaquil','Solo Ecuador'],
-['¿Dónde consultar las especificaciones particulares de la máquina?','Ficha LOTOTO del equipo','Histórico de revisiones','Tabla ARC','Registro de producción'],
-['¿Qué significa DPA?','Detente, Piensa, Actúa','Detecta, Planifica, Autoriza','Diagnostica, Protege, Actúa','Detente, Protege, Autoriza'],
-['¿Para qué se aplica DPA?','Identificar y evaluar riesgos','Registrar producción','Medir velocidades','Actualizar inventario'],
-['¿Cuándo deben utilizarse los EPP requeridos?','Durante todas las actividades del proceso','Solo al finalizar','Solo durante inspecciones','Solo al iniciar'],
-['¿De qué depende la variación de EPP?','Del equipo que se va a bloquear','Del turno','Del código de usuario','De la fecha de evaluación'],
-['¿Qué recubrimiento indica el guante anticorte nivel 5?','Nitrilo','Poliuretano','Algodón','Cuero'],
-['¿Qué protege el guante TPR?','Dorso contra impactos','Oído','Rostro','Tobillo'],
-['¿Qué materiales indica el otro guante anticorte general?','HPPE o Dyneema','Algodón o cuero','Acero o aluminio','Poliéster o PVC'],
-['¿Qué contiene la gorra antigolpes?','Casco interno','Pantalla facial','Orejeras','Filtro químico'],
-['¿Qué accesorio tiene el casco dieléctrico ilustrado?','Pantalla facial','Manga de protección','Guante TPR','Puntera de acero'],
-['¿Qué recubrimiento tiene el guante de precisión?','Poliuretano (PU)','Nitrilo','Algodón','Dyneema'],
-['¿Qué características tienen las botas ilustradas?','Puntera de acero y suela antideslizante','Puntera textil y suela lisa','Puntera de aluminio y suela lisa','Puntera de algodón y suela lisa'],
-['¿Qué valor indica la camisa ARC Flash 2?','9 cal/cm²','25 cal/cm²','40 cal/cm²','12 cal/cm²'],
-['¿Qué valor indica el pantalón ARC Flash 3?','25 cal/cm²','9 cal/cm²','40 cal/cm²','12 cal/cm²'],
-['¿Qué valor indica la chompa ARC Flash 4?','40 cal/cm²','9 cal/cm²','25 cal/cm²','12 cal/cm²'],
-['¿Qué guante distingue la sección de sustancias peligrosas de la sección de energías neumática, mecánica, vapor y agua?','Nitrilo de protección química','Guante de precisión PU','Guante de algodón','Guante anticorte nivel 5'],
-['¿Qué protección auditiva aparece en ambas secciones de EPP de la página 2?','Orejeras','Casco dieléctrico','Gorra antigolpes','Protector facial'],
-['¿Qué equipo de protección ocular aparece en ambas secciones de la página 2?','Gafas de seguridad','Manga de protección','Orejeras','Guante TPR'],
-['¿Qué energías agrupa el encabezado de EPP de la página 2?','Neumática, mecánica, vapor y agua','Solo eléctrica y química','Solo vapor y eléctrica','Solo agua y química'],
-['¿Qué se revisa si el dispositivo de bloqueo no funciona?','Las condiciones del dispositivo','El registro de producción','El historial de exámenes','La velocidad de llenado'],
-['Si el dispositivo está en mal estado, ¿cuándo se reporta?','Inmediatamente','Al final del mes','En el siguiente turno','En la siguiente auditoría'],
-['¿Qué debe solicitarse si el dispositivo de bloqueo está en mal estado?','El cambio del dispositivo','Un cambio de turno','Un informe de producción','Una actualización de usuario'],
-['¿Qué material indica el pantalón ignífugo general?','100% fibra resistente al fuego','100% cuero','100% nitrilo','100% poliuretano'],
-['¿Qué materiales se indican para el overol tipo jardinero?','Algodón o poliéster/algodón','Nitrilo o acero','Cuero o Dyneema','Poliuretano o aluminio'],
-['¿Cuál es el código del documento estudiado?','GYE-ENV-LOT-014','GYE-ENV-LOT-041','GYE-ENV-LOT-004','GYE-ENV-LOT-104'],
-['¿Qué documento complementario identifica a las personas habilitadas?','Personal autorizado','Histórico de revisiones','Especificaciones ARC','Tabla de anomalías'],
-['¿Dónde indica la copia impresa que se consulta la versión más reciente?','Acadia','Historial del examen','Registro de producción','Tabla de EPP']];
-let bank=raw.map((r,id)=>({id,q:r[0],correct:r[1],options:r.slice(1)}));function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}let exam=[],answers=[],pos=0,person=null,started=0;function register(){show(`<button class="secondary" onclick="home()">← Manual</button><div class="panel" style="max-width:580px;margin:20px auto"><h1>Evaluación</h1><p>10 preguntas de selección múltiple. Necesitas 7 aciertos.</p><div class="notice">Demostración local: utiliza datos ficticios. El CN no se autentica y los resultados solo se guardan en este navegador.</div><form onsubmit="begin(event)"><label for="name">Nombres y apellidos</label><input id="name" required maxlength="100" autocomplete="off" value="${esc(person?.name||'')}"><label for="cn">Usuario CN</label><input id="cn" required maxlength="40" autocomplete="off" value="${esc(person?.cn||'')}"><button>Comenzar examen →</button></form></div>`)}function begin(e){e.preventDefault();let name=document.getElementById('name').value.trim(),cn=document.getElementById('cn').value.trim().toUpperCase();if(!name||!cn)return;person={name,cn};startExam()}function startExam(){let previous=db.history.filter(h=>h.cn===person.cn&&h.module===moduleId).at(-1)?.ids||[];exam=shuffle([...shuffle(bank.filter(q=>!previous.includes(q.id))).slice(0,10)]).map(q=>({...q,options:shuffle(q.options)}));answers=[];pos=0;started=Date.now();question()}function question(){let q=exam[pos];show(`<div class="panel"><div class="row"><strong>Evaluación · ${esc(person.cn)}</strong><span>${pos+1} de 10</span></div><div class="track"><div class="fill" style="width:${pos*10}%"></div></div><h2 style="margin-top:30px">${q.q}</h2><div class="choices">${q.options.map((o,i)=>`<button class="choice ${answers[pos]===o?'selected':''}" onclick="choose(${i})">${String.fromCharCode(65+i)}. ${o}</button>`).join('')}</div><div class="row"><button class="secondary" onclick="pos--;question()" ${pos===0?'disabled':''}>← Anterior</button><button onclick="advance()" ${answers[pos]===undefined?'disabled':''}>${pos===9?'Calificar examen':'Siguiente →'}</button></div></div>`)}function choose(i){answers[pos]=exam[pos].options[i];question()}function advance(){if(answers[pos]===undefined)return;if(pos<9){pos++;question()}else finish()}function finish(){let score=exam.reduce((n,q,i)=>n+(q.correct===answers[i]?10:0),0);db.history.push({...person,module:moduleId,score,date:new Date().toISOString(),ids:exam.map(q=>q.id),seconds:Math.round((Date.now()-started)/1000)});save();show(`<div class="panel" style="text-align:center"><div class="tag" style="color:${score>=70?'#168979':'#a65c10'}">${score>=70?'APROBADO':'REQUIERE REFUERZO'}</div><div style="font-size:80px;font-weight:900;color:${score>=70?'#168979':'#a65c10'}">${score}<small style="font-size:24px">/100</small></div><p>${score/10} de 10 respuestas correctas</p><p>${esc(person.name)} · ${esc(person.cn)}</p>${score<70?'<button onclick="startExam()">Nuevo intento con otras preguntas →</button>':'<p>Evaluación académica aprobada. No constituye autorización para intervenir equipos.</p>'} <button class="secondary" onclick="home()">Volver al manual</button><p class="muted">Resultado almacenado localmente.</p></div>`)}function historyPage(){show(`<button class="secondary" onclick="home()">← Inicio</button><div class="panel"><h1>Historial local</h1><p>Datos de demostración de este navegador. No es un panel administrativo seguro.</p><div class="scroll"><table><thead><tr><th>Manual</th><th>CN</th><th>Nombre</th><th>Fecha</th><th>Nota</th><th>Estado</th></tr></thead><tbody>${db.history.map(h=>`<tr><td>${h.module===1?"JOG":"LOTOTO"}</td><td>${esc(h.cn)}</td><td>${esc(h.name)}</td><td>${new Date(h.date).toLocaleString('es-EC')}</td><td>${h.score}</td><td>${h.score>=70?'Aprobado':'No aprobado'}</td></tr>`).join('')}</tbody></table></div><button onclick="exportData()">Exportar CSV</button></div>`)}function exportData(){const cell=s=>'"'+String(s).replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"';let csv=['Manual,CN,Nombre,Fecha,Nota,Duracion_segundos',...db.history.map(h=>[h.module===1?"JOG":"LOTOTO",h.cn,h.name,h.date,h.score,h.seconds].map(cell).join(','))].join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='resultados-piloto.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-const lotLessons=lessons,lotBank=bank;let moduleId=0;const titles=['SAM & LOTOTO · Llenadora B','JOG CONTROL · Llenadoras A y B'];
-function openModule(i){moduleId=i;lessons=i?jogLessons:lotLessons;bank=i?jogRaw.map((r,id)=>({id,q:r[0],correct:r[1],options:r.slice(1)})):lotBank;db.modules=db.modules||[[],[]];db.done=db.modules[i];moduleHome()}
-function home(){show(`<section class="hero"><div class="tag">LÍNEA 1 · ACADEMIA V2</div><h1>Aprende. Practica. Demuestra.</h1><p>Dos procedimientos reales, actividades interactivas y evaluaciones independientes.</p></section><div class="notice">Prototipo educativo. Verificar documentos vigentes con Seguridad. No autoriza intervención de equipos.</div><div class="grid">${titles.map((t,i)=>`<button class="tile" onclick="openModule(${i})"><span class="num">0${i+1}</span><img src="assets/${i?'jog-a':'general'}.png" style="width:100%;height:160px;object-fit:contain;background:#f3f6f7;border-radius:10px" alt="Imagen original"><strong>${t}</strong><small>${i?'GYE-ENV-SOP-076':'GYE-ENV-LOT-014'} · 8 capítulos · 30 preguntas</small><div class="track"><div class="fill" style="width:${(db.modules?.[i]?.length||0)/8*100}%"></div></div><small>${db.modules?.[i]?.length||0}/8 estudiados · ${db.history.filter(h=>h.module===i&&h.score>=70).length} aprobaciones registradas</small><b>Entrar al manual →</b></button>`).join('')}</div><div class="panel row"><div><h2>Resultados locales</h2><p>Consulta ambos manuales y exporta los intentos.</p></div><button onclick="historyPage()">Ver historial</button></div>`)}
-const steps=(items)=>`<div class="grid">${items.map((t,i)=>flip('PASO '+(i+1)+' · Toca para revelar',t)).join('')}</div><details><summary>Ver secuencia completa</summary><ol>${items.map(t=>`<li>${t}</li>`).join('')}</ol></details>`;
-const jogLessons=[
-['Propósito y alcance','Página 1 · cuándo aplica',`<div class="panel"><h3>Movimiento paso a paso</h3>El objetivo es estandarizar tareas específicas que requieren movimiento de la máquina o parte de ella en estado encendido mediante JOG CONTROLS.</div><div class="grid">${['Trabajos','Cambios de formatos o elementos','Acción mecánica','Montaje y desmontaje','Calibración','Reparación','Ajustes'].map(x=>`<div class="tile" style="min-height:70px"><strong>${x}</strong></div>`).join('')}</div><p>Aplica a intervenciones en máquinas con jog durante producción y/o mantenimiento en todas las líneas de envasado; aplicable a todas las funciones.</p>`+practice('¿En qué jornadas aplica?',['Solo producción','Producción y/o mantenimiento'],1,'El alcance comprende ambas jornadas.')],
-['Seguridad y ambiente','Páginas 1–2 · reconoce los requisitos',`<p>Usar estrictamente todos los EPP requeridos, evitar actos inseguros y reportar y/o corregir condiciones inseguras. Observar la disposición de aspectos ambientales, su correcta clasificación y desalojo.</p>${pic('jog-epp','EPP originales del procedimiento')}<div class="grid">${['Protección auditiva','Casco','Gafas de seguridad','Botas de seguridad','Guantes anticorte','Mangas anticorte'].map(x=>flip(x,'EPP ilustrado en página 2; revisar matriz del área.')).join('')}</div><div class="notice">Revisar la matriz de EPP del área donde se realizará la actividad.</div>`],
-['Reconoce los riesgos','Página 2 · señales originales',pic('jog-riesgos','Cinco señales de riesgos')+`<div class="grid">${['Caídas','Riesgo ergonómico','Cuidado con las manos','Atrapamiento','Piso resbaloso'].map(x=>flip('⚠ '+x,'Riesgo señalado en la página 2.')).join('')}</div>`+practice('¿Qué riesgo figura en el documento?',['Atrapamiento','Radiación ionizante'],0,'El atrapamiento aparece entre los principales riesgos.')],
-['Configuración y verificación','Página 3 · cinco verificaciones',steps(['Colocar selector del panel colgante HMI en posición 2 (paso a paso).','Colocar selector del tablero donde está conectado el control K2 en posición 2.','Verificar que el equipo se detiene si alguna puerta se abre.','Verificar que el Jog Control no funciona con puertas abiertas; solo con puertas de acrílico cerradas.','Verificar que ningún otro control pueda poner en movimiento el equipo.'])+`<h3>Llenadora A</h3>${pic('jog-a','Fotografías llenadora A')}<h3>Llenadora B</h3>${pic('jog-b','Fotografías llenadora B')}`+practice('¿Qué debe ocurrir si una puerta se abre?',['El equipo se detiene','El equipo continúa'],0,'El documento exige verificar la detención.')],
-['Antes del movimiento','Página 4 · comunicación y condiciones',steps(['Comunicar a las personas que intervienen el equipo.','Señalizar con conos de seguridad y/o señalética de advertencia.','Asegurarse de que todas las personas estén fuera del equipo y todas las puertas cerradas. Solicitar un paso hacia atrás, a la vista del encargado, quien debe visualizar todas sus extremidades. Anunciar en voz alta y clara el inicio del movimiento.'])+`<div class="panel"><h3>Lista de repaso (no es permiso de trabajo)</h3>${['Personas informadas','Equipo señalizado','Personas fuera','Puertas cerradas','Paso atrás y extremidades visibles','Aviso en voz alta y clara'].map(x=>`<label style="display:flex;gap:12px;align-items:center"><input type="checkbox" style="width:auto;margin:8px">${x}</label>`).join('')}</div>`],
-['Accionamiento y señales','Página 4 · doble mando y comunicación',pic('jog-mando','Fotografía original del mando')+steps(['Accionar ambos botones del Jog Control de doble mando. Según el documento, luego de 3 segundos la máquina empieza a moverse.','Las personas que intervienen indican al encargado cuánto debe girar la llenadora mediante dedo índice y pulgar.','Al alcanzar la posición deseada, indicar la detención mediante pulgares arriba con ambas manos.'])+practice('¿Qué señal indica detener el equipo en la posición deseada?',['Pulgares arriba con ambas manos','Índice y pulgar indicando distancia'],0,'La señal de detención es pulgares arriba con ambas manos.')],
-['Acceso y relación con SAM / LOTOTO','Página 4 · condición de acceso',`<div class="notice"><b>Regla crítica:</b> De ninguna forma las personas que intervienen podrán acceder sin autorización del encargado del Jog Control. Se aplicará bloqueo SAM o LOTOTO si se trata de un trabajo mayor.</div>`+practice('¿Se puede acceder sin autorización del encargado?',['Sí, si se alcanzó la posición','No'],1,'El acceso sin autorización está prohibido.')+`<button class="secondary" onclick="openModule(0)">Consultar módulo SAM & LOTOTO →</button>`],
-['Documento original y revisiones','Páginas 1–5 · trazabilidad',`<p>GYE-ENV-SOP-076 · Guayaquil Beer · propietario Freddy Omar Marquez Silva · revisado 14/04/2026 · vigencia impresa 14/04/2027.</p><p>Revisión 001: Jorge Sarmiento / Nelson Arévalo, creación. Revisión 002: Freddy Marquez / Jorge Sarmiento, modificación: se elimina alarma continua, el stop de la máquina y paso 3 (bloqueo), paso 4 (continuidad de la tarea). Este histórico no reemplaza las instrucciones actuales, incluida la aplicación SAM o LOTOTO para trabajo mayor.</p><p>Aprobación: Lenin Fernando Salinas Tamayo, 14/04/2026.</p><div class="notice">Verificar vigencia y aplicabilidad con Seguridad antes de uso oficial.</div><a href="https://ab-inbev.acadia.sysalli.com/browse/GYE-ENV-SOP-076/es-mx" target="_blank" rel="noopener">Consultar Acadia</a>${[1,2,3,4,5].map(i=>`<details><summary>Página original ${i}</summary>${pic('jog-'+i,'Página '+i)}</details>`).join('')}`]
-];
-const jogRaw=[
-['¿Cuál es el objetivo del JOG CONTROL?','Estandarizar tareas específicas con movimiento paso a paso','Aumentar producción continua','Registrar paradas','Medir calidad'],
-['¿En qué jornadas aplica?','Producción y/o mantenimiento','Solo limpieza','Solo producción','Solo mantenimiento'],
-['¿Cuál es una actividad incluida en el alcance?','Calibración','Despacho comercial','Facturación','Inventario de oficina'],
-['¿Qué se debe revisar para determinar EPP del área?','Matriz de EPP','Histórico de ventas','Plan de producción','Listado de turnos'],
-['¿Qué se debe hacer ante condiciones inseguras?','Reportar y/o corregir','Ignorarlas hasta fin de turno','Registrarlas solo al mes','Continuar sin informar'],
-['¿Qué exige el apartado ambiental?','Correcta clasificación y desalojo','Mezclar residuos','Dejar residuos en el equipo','Registrar únicamente volumen'],
-['¿Qué protección auditiva ilustra la página 2?','Protección auditiva','Protector facial','Guantes','Mangas'],
-['¿Qué protección de brazos figura en la página 2?','Mangas anticorte','Mangas de algodón comunes','Mangas impermeables únicamente','Mangas de soldadura exclusivamente'],
-['¿Qué riesgo aparece en las señales?','Atrapamiento','Radiación ionizante','Explosión nuclear','Radiación ultravioleta'],
-['¿Qué condición del piso se señala?','Resbaloso','Inclinado exclusivamente','Aislante','Caliente'],
-['¿Qué posición debe tener el selector HMI?','2','1','3','0'],
-['¿Qué significa la posición 2 del HMI?','Paso a paso','Producción continua','Apagado general','Modo automático'],
-['¿Qué posición se indica para K2?','2','0','1','3'],
-['¿Qué debe verificarse cuando se abre una puerta?','Que el equipo se detiene','Que aumenta velocidad','Que continúa el movimiento','Que cambia de formato'],
-['¿En qué condición de puertas funciona el Jog Control según el documento?','Puertas de acrílico cerradas','Una puerta abierta','Todas abiertas','Sin importar las puertas'],
-['¿Qué se verifica respecto de otros controles?','Que ninguno pueda mover el equipo','Que todos puedan moverlo','Que solo el HMI alterno lo mueva','Que cualquier mando funcione'],
-['¿A quién se comunica antes del accionamiento?','Personas que intervienen el equipo','Solo personal de ventas','Solo visitantes','Solo personal administrativo'],
-['¿Cómo se señaliza el equipo?','Conos de seguridad y/o señalética de advertencia','Etiquetas de inventario','Carteles de producción','Sin señalización'],
-['¿Dónde deben estar las personas antes del movimiento?','Fuera del equipo','Dentro del equipo','En cualquier lugar','Junto a piezas móviles'],
-['¿Qué deben hacer las personas respecto de su posición?','Dar un paso atrás y quedar a la vista del encargado','Alejarse fuera de su vista','Permanecer dentro','Ubicarse detrás del encargado sin visibilidad'],
-['¿Qué debe poder visualizar el encargado?','Todas las extremidades de las personas','Solo sus manos','Solo sus cascos','Solo sus pies'],
-['¿Cómo se anuncia el inicio del movimiento?','En voz alta y clara','Solo por escrito','Sin aviso','Mediante mensaje al final'],
-['¿Cuántos botones del doble mando indica accionar el documento?','Ambos','Uno solo','Ninguno','Uno alternado'],
-['¿Qué demora de inicio indica el documento?','3 segundos','1 segundo','5 segundos','10 segundos'],
-['¿Cómo se indica cuánto debe girar?','Dedo índice y pulgar','Pulgares arriba con ambas manos','Solo un saludo','Señal de despedida'],
-['¿Qué señal indica detener en posición deseada?','Pulgares arriba con ambas manos','Índice y pulgar indicando distancia','Un pulgar solamente','Señalar el piso'],
-['¿Quién debe autorizar el acceso?','Encargado del Jog Control','Cualquier compañero','Visitante','Personal de oficina'],
-['¿Qué corresponde si se trata de trabajo mayor?','Aplicar bloqueo SAM o LOTOTO','Usar solo el Jog Control','Omitir bloqueo','Sustituir bloqueo por aviso verbal'],
-['¿Cuál es el código del documento?','GYE-ENV-SOP-076','GYE-ENV-LOT-014','GYE-ENV-SOP-067','GYE-ENV-SOP-007'],
-['¿Dónde consultar la versión más reciente?','Acadia','Historial del navegador','Registro de producción','Tabla de EPP']];
+﻿'use strict';
 
-home();
+const catalog = globalThis.AcademiaCatalog;
+const app = document.getElementById('app');
+const byCode = new Map(catalog.map(manual => [manual.code, manual]));
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[char]));
+const normalized = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const timeLabel = value => value ? new Date(value).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Guayaquil' }) : '—';
+const manualLink = code => '#manual/' + code;
+const chapterLink = (code, chapter) => '#capitulo/' + code + '/' + chapter;
+const maxQuestions = 10;
+const passingScore = 70;
+let activeExam;
+
+function shuffled(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const pick = Math.floor(Math.random() * (i + 1));
+    [result[i], result[pick]] = [result[pick], result[i]];
+  }
+  return result;
+}
+
+function selectQuestions(bank, previous) {
+  const ids = new Set(previous);
+  const available = shuffled(bank.filter(question => !ids.has(question.id)));
+  const repeated = available.length < maxQuestions ? shuffled(bank.filter(question => ids.has(question.id))) : [];
+  return shuffled([...available, ...repeated].slice(0, maxQuestions));
+}
+
+function show(html, focus = true) {
+  app.innerHTML = html;
+  for (const image of app.querySelectorAll('img.photo[onclick]')) {
+    image.removeAttribute('onclick');
+    image.outerHTML = photo(image.getAttribute('src'), image.alt);
+  }
+  document.getElementById('profile-link').textContent = learning.person?.cn || 'Mi perfil';
+  if (focus) {
+    app.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+}
+
+function btn(label, href, style = '') {
+  return '<a class="btn ' + style + '" href="' + href + '">' + esc(label) + '</a>';
+}
+
+function bar(value, max, label) {
+  return '<progress value="' + value + '" max="' + max + '" aria-label="' + esc(label) + '"></progress>';
+}
+
+function badge(text) {
+  return '<span class="badge">' + esc(text) + '</span>';
+}
+
+function lineText(manual) {
+  return manual.lines.map(line => 'Línea ' + line).join(' · ') || 'Línea por confirmar';
+}
+
+function caution(manual) {
+  return '<aside class="notice"><strong>Pendiente de validación de Seguridad</strong><p>Material de estudio. Verifica la vigencia y el alcance en Acadia. La aprobación académica no autoriza intervenir maquinaria.</p>' +
+    (manual?.issues.length ? '<ul>' + manual.issues.map(issue => '<li>' + esc(issue) + '</li>').join('') + '</ul>' : '') + '</aside>';
+}
+
+function photo(path, alt, thumbnail = path) {
+  return '<button class="image-button" type="button" data-zoom="' + esc(path) + '" data-alt="' + esc(alt) +
+    '"><img loading="lazy" src="' + esc(thumbnail) + '" alt="' + esc(alt) + '"><span>Ampliar</span></button>';
+}
+
+function pdfLinks(manual, page) {
+  const local = manual.pdf ? '<a href="' + esc(manual.pdf) + (page ? '#page=' + page : '') + '" target="_blank" rel="noopener">Abrir PDF original' + (page ? ' · p. ' + page : '') + '</a>' : '';
+  return '<div class="links">' + local + '<a href="' + esc(manual.url) + '" target="_blank" rel="noopener">Consultar ficha en Acadia</a></div>';
+}
+
+function libraryCards(filters = {}) {
+  const words = normalized(filters.search || '').trim().split(/\s+/).filter(Boolean);
+  const found = catalog.filter(manual => {
+    const corpus = normalized([manual.title, manual.code, manual.machine, manual.category, manual.revision, lineText(manual), manual.objective].join(' '));
+    return (!filters.line || (filters.line === '?' ? !manual.lines.length : manual.lines.includes(Number(filters.line)))) &&
+      (!filters.machine || manual.machine === filters.machine) &&
+      (!filters.category || manual.category === filters.category) &&
+      (!filters.revision || (manual.revision || 'Por confirmar') === filters.revision) &&
+      words.every(word => corpus.includes(word));
+  });
+  document.getElementById('library-count').textContent = found.length + ' procedimientos';
+  document.getElementById('library-cards').innerHTML = found.length ? found.map(manual => {
+    const done = learning.completed(manual.code).length;
+    return '<article class="manual-card"><div class="card-top">' + badge(manual.category) + '<span>' + esc(lineText(manual)) +
+      '</span></div><h2><a href="' + manualLink(manual.code) + '">' + esc(manual.title) + '</a></h2><p class="code">' + manual.code +
+      ' · Rev. ' + esc(manual.revision || 'por confirmar') + '</p><p>' + esc(manual.objective) + '</p><div class="card-progress"><small>' +
+      done + '/' + manual.chapters.length + ' capítulos estudiados · ' + manual.questions.length + ' preguntas</small>' +
+      bar(done, manual.chapters.length, 'Capítulos estudiados') + '</div><a class="text-link" href="' + manualLink(manual.code) + '">Abrir procedimiento <span aria-hidden="true">→</span></a></article>';
+  }).join('') : '<p class="empty">No hay coincidencias con esos filtros.</p>';
+}
+
+function filterSelect(name, label, options) {
+  return '<label>' + label + '<select name="' + name + '"><option value="">Todas las opciones</option>' + options.map(item =>
+    '<option value="' + esc(Array.isArray(item) ? item[0] : item) + '">' + esc(Array.isArray(item) ? item[1] : item) + '</option>').join('') + '</select></label>';
+}
+
+function library() {
+  const distinct = key => [...new Set(catalog.map(manual => manual[key] || 'Por confirmar'))].sort();
+  show('<section class="hero"><div><span class="eyebrow">FORMACIÓN INDUSTRIAL · V3.0</span><h1>Academia Técnica<br>de Envasado</h1>' +
+    '<p>Sistema integral de capacitación y evaluación de procedimientos industriales</p><a class="btn primary" href="#library-filters" data-focus="library-filters">Buscar un procedimiento</a></div>' +
+    '<aside class="hero-summary"><strong>' + catalog.length + '</strong><span>procedimientos de estudio</span><strong>' + catalog.reduce((sum, m) => sum + m.chapters.length, 0) + '</strong><span>capítulos</span></aside></section>' +
+    '<section class="panel"><h2>Biblioteca de procedimientos</h2><form class="filters" id="library-filters"><label class="search">Buscar por nombre, máquina o código<input type="search" name="search" placeholder="Ej. GYE-ENV-SOP-054"></label>' +
+    filterSelect('line', 'Línea', [...new Set(catalog.flatMap(m => m.lines))].sort((a,b) => a-b).map(line => [line, 'Línea ' + line]).concat([['?', 'Por confirmar']])) +
+    filterSelect('machine', 'Máquina', distinct('machine')) + filterSelect('category', 'Categoría', distinct('category')) +
+    filterSelect('revision', 'Revisión', distinct('revision')) + '</form><p class="muted" id="library-count" aria-live="polite"></p><div id="library-cards" class="grid"></div></section>' + caution());
+  libraryCards();
+}
+
+function modulePage(manual) {
+  const done = learning.completed(manual.code);
+  const next = manual.chapters.findIndex((_, index) => !done.includes(index + 1)) + 1;
+  show('<div class="breadcrumb"><a href="#biblioteca">Biblioteca</a><span> / </span>' + manual.code + '</div><section class="hero compact"><div>' +
+    '<span class="eyebrow">' + esc(lineText(manual)) + ' · ' + esc(manual.category) + '</span><h1>' + esc(manual.title) + '</h1><p>' + esc(manual.objective) + '</p>' +
+    btn(next > 1 ? 'Continuar estudio' : 'Abrir capítulos', chapterLink(manual.code, next || 1), 'primary') + '</div></section>' + caution(manual) +
+    '<section class="panel"><div class="row"><div><h2>Capítulos</h2><p>' + done.length + ' de ' + manual.chapters.length +
+    ' estudiados</p></div>' + btn('REALIZAR EVALUACIÓN', '#registro/' + manual.code, 'primary') + '</div>' + bar(done.length, manual.chapters.length, 'Progreso del manual') +
+    '<ol class="chapter-list">' + manual.chapters.map((chapter, index) => '<li><a href="' + chapterLink(manual.code, index + 1) + '"><span>' +
+      esc(chapter.title) + '</span><small>' + (done.includes(index + 1) ? 'Estudiado · ' : '') + 'p. ' + chapter.pages.join(', ') + '</small></a></li>').join('') + '</ol>' +
+    '<div class="row"><p>10 preguntas · 70/100 para aprobar · banco de ' + manual.questions.length + '</p>' + btn('REALIZAR EVALUACIÓN', '#registro/' + manual.code, 'primary') + '</div></section>' +
+    '<section class="panel"><h2>Control documental</h2><dl class="metadata"><div><dt>Código</dt><dd>' + manual.code + '</dd></div><div><dt>Revisión</dt><dd>' +
+    esc(manual.revision || 'Por confirmar') + '</dd></div><div><dt>Máquina</dt><dd>' + esc(manual.machine) + '</dd></div><div><dt>Fecha de revisión impresa</dt><dd>' +
+    esc(manual.reviewed) + '</dd></div><div><dt>Fecha de vigencia impresa</dt><dd>' + esc(manual.validity) + '</dd></div></dl>' + pdfLinks(manual) +
+    '<p><a href="#trazabilidad/' + manual.code + '">Matriz de trazabilidad del procedimiento</a></p>' +
+    (manual.related.length ? '<h3>Procedimientos relacionados</h3><ul>' + manual.related.map(code => '<li><a href="' + manualLink(code) + '">' +
+      esc(byCode.get(code)?.title || code) + '</a></li>').join('') + '</ul>' : '') + '</section>');
+}
+
+function openModule(index) {
+  location.hash = manualLink(catalog[index].code);
+}
+
+function choiceActivity(title, prompt, options, correct, figure = '') {
+  return '<section class="panel activity"><h3>' + esc(title) + '</h3>' + figure + '<p>' + esc(prompt) + '</p><div class="choices">' +
+    shuffled(options).map(option => '<button class="choice" type="button" data-feedback="' +
+      esc((option === correct ? 'Correcto. ' : 'Vuelve a comparar con la fuente. ') + 'Respuesta: ' + correct) + '">' + esc(option) + '</button>').join('') +
+    '</div><p class="feedback" role="status"></p></section>';
+}
+
+function chapterActivities(manual, page) {
+  const questions = manual.questions.filter(question => question.page === page.number);
+  const practice = questions.find(question => /^(Si |Ante )/.test(question.prompt)) || questions[0];
+  const others = shuffled(manual.pages.filter(item => item.number !== page.number)).slice(0, 3).map(item => item.topic);
+  const identification = others.length >= 2 ? choiceActivity('Identificación visual', '¿A qué tema corresponde esta página?', [page.topic, ...others], page.topic, photo(page.preview, 'Página ' + page.number + ' del procedimiento')) : '';
+  const visualCheck = manual.activities?.checks?.[page.number];
+  const comparison = visualCheck
+    ? choiceActivity('Comparación fotográfica', visualCheck[0], visualCheck.slice(1), visualCheck[1],
+      photo(page.preview, manual.code + ' · fotografía original · p. ' + page.number)) : '';
+  const pairs = questions.slice(0, 3);
+  const distract = [...new Set(pairs.flatMap(question => question.options))];
+  const match = pairs.length > 1 ?
+    '<form class="panel activity" data-association><h3>Asociación de conceptos</h3>' + pairs.map((question, index) => '<label>' + esc(question.prompt) +
+      '<select required data-correct="' + esc(question.options[0]) + '" aria-label="Asociación ' + (index + 1) + '"><option value="">Elige una respuesta</option>' +
+      shuffled(distract).map(option => '<option>' + esc(option) + '</option>').join('') +
+      '</select></label>').join('') + '<button>Comprobar asociaciones</button><p class="feedback" role="status"></p></form>' : '';
+  const review = questions.length ? '<section class="panel activity"><h3>Tarjetas de repaso</h3><div class="grid">' +
+    questions.slice(0, 6).map(question => '<details class="review-card"><summary>' + esc(question.prompt) +
+      '</summary><p>' + esc(question.options[0]) + '</p><small>Fuente · p. ' + question.page + '</small></details>').join('') + '</div></section>' : '';
+  return review + (practice ? choiceActivity(/^(Si |Ante )/.test(practice.prompt) ? 'Caso documentado' : 'Reto de conocimiento', practice.prompt, practice.options, practice.options[0]) : '') + match + comparison + identification;
+}
+
+function sequence(manual, chapter) {
+  const pages = manual.activities?.sequence;
+  if (!pages || chapter !== pages[0]) return '';
+  return '<form class="panel activity" data-sequence><h3>Ordena la secuencia ilustrada</h3><p>Asocia cada bloque de la fuente con su posición en el procedimiento.</p>' +
+    shuffled(pages).map(pageNumber => {
+      const page = manual.pages[pageNumber - 1];
+      return '<div class="sequence-row">' + photo(page.preview, 'Bloque ' + page.topic) + '<label>' + esc(page.topic) +
+        '<select required data-correct="' + (pages.indexOf(pageNumber) + 1) + '"><option value="">Posición</option>' +
+        pages.map((_, index) => '<option>' + (index + 1) + '</option>').join('') + '</select></label></div>';
+    }).join('') + '<button>Comprobar secuencia</button><p class="feedback" role="status"></p></form>';
+}
+
+function chapterPage(manual, index) {
+  const chapter = manual.chapters[index - 1];
+  if (!chapter) return modulePage(manual);
+  const page = manual.pages[chapter.pages[0] - 1];
+  const learned = learning.completed(manual.code).includes(index);
+  const figures = page.figures.length ? '<div class="figures">' + page.figures.map((figure, i) =>
+    photo(figure, manual.code + ' · página ' + page.number + ' · imagen ' + (i + 1), page.thumbnails?.[i])).join('') + '</div>' : '';
+  const references = (page.links || []).filter(url => /^https:\/\//.test(url) && !url.startsWith(manual.url));
+  const sourceReferences = references.length ? '<ul>' + references.map((url, index) =>
+    '<li><a href="' + esc(url) + '" target="_blank" rel="noopener">Referencia externa ' + (index + 1) +
+    ' · acceso sujeto a permisos</a></li>').join('') + '</ul>' : '';
+  const diagramNote = manual.activities?.notes?.[page.number];
+  const content = chapter.html || '<div class="source-layout">' +
+    '<div>' + photo(page.preview, manual.code + ' · página ' + page.number) + '</div><div><p>' + esc(page.topic) + '</p>' +
+    (diagramNote ? '<h3>Lectura del diagrama o fotografía</h3><p>' + esc(diagramNote) + '</p>' : '') +
+    '<details><summary>Leer texto extraído de la página</summary><div class="source-text">' + esc(page.text) + '</div></details>' +
+    pdfLinks(manual, page.number) + sourceReferences + '</div></div>' + (figures ? '<h3>Imágenes originales de la página</h3>' + figures : '');
+  show('<div class="breadcrumb"><a href="#biblioteca">Biblioteca</a> / <a href="' + manualLink(manual.code) + '">' +
+    manual.code + '</a></div><section class="panel"><div class="row"><span class="eyebrow">CAPÍTULO ' + index + ' DE ' + manual.chapters.length +
+    '</span>' + (learned ? badge('Estudiado') : '') + '</div><h1>' + esc(chapter.title) + '</h1>' +
+    '<p class="notice">Material de estudio pendiente de validación de Seguridad.</p>' +
+    (chapter.description ? '<p>' + esc(chapter.description) + '</p>' : '') + content + '</section>' +
+    sequence(manual, index) + (chapter.html ? '' : chapterActivities(manual, page)) +
+    '<section class="panel row chapter-nav">' + btn(index > 1 ? '← Capítulo anterior' : '← Manual', index > 1 ? chapterLink(manual.code, index - 1) : manualLink(manual.code)) +
+    '<button class="primary" data-complete="' + index + '" data-code="' + manual.code + '">' + (learned ? 'Continuar' : 'Marcar estudiado y continuar') +
+    '</button><p id="progress-status" role="status"></p></section>');
+}
+
+function tracePage(filter) {
+  const manuals = filter ? [filter] : catalog;
+  const rows = manuals.flatMap(manual => manual.pages.map(page => {
+    const chapters = manual.chapters.map((chapter, index) => chapter.pages.includes(page.number) ?
+      '<a href="' + chapterLink(manual.code, index + 1) + '">' + esc(chapter.title) + '</a>' : '').filter(Boolean);
+    const ids = manual.questions.filter(question => question.page === page.number).map(question => 'P' + (question.id + 1));
+    return '<tr><td><a href="' + manualLink(manual.code) + '">' + manual.code + '</a><br><small>Rev. ' + esc(manual.revision || 'por confirmar') +
+      '</small></td><td>' + page.number + '</td><td>' + esc(page.topic) + '</td><td>' + chapters.join('<br>') + '</td><td><a href="' +
+      esc(page.preview) + '" target="_blank" rel="noopener">Vista de página</a>' + page.figures.map((figure, i) => '<br><a href="' + esc(figure) +
+      '" target="_blank" rel="noopener">Imagen ' + (i + 1) + '</a>').join('') + '</td><td>' + (ids.join(', ') || '—') + '</td></tr>';
+  })).join('');
+  show('<section class="panel"><h1>Matriz de trazabilidad</h1><p>Documento, página, capítulo, imágenes y preguntas vinculadas.</p>' +
+    '<label>Procedimiento<select id="trace-filter"><option value="">Todos</option>' + catalog.map(manual =>
+      '<option value="' + manual.code + '"' + (manual === filter ? ' selected' : '') + '>' + manual.code + ' · ' + esc(manual.title) + '</option>').join('') +
+    '</select></label><div class="scroll"><table><thead><tr><th>Documento</th><th>P.</th><th>Contenido técnico</th><th>Capítulo</th><th>Imágenes</th><th>Preguntas</th></tr></thead><tbody>' +
+    rows + '</tbody></table></div></section>');
+}
+
+function formPage(manual) {
+  const current = learning.person || {};
+  const guests = learning.guestStudies().length;
+  const guestOption = guests ? '<label><input type="checkbox" name="guest" checked> Asociar a este CN los ' +
+    guests + ' capítulos estudiados sin perfil en este navegador</label>' : '';
+  show('<section class="panel narrow"><h1>' + (manual ? 'Realizar evaluación' : 'Mi perfil') + '</h1>' +
+    (manual ? '<p>' + esc(manual.title) + ' · 10 preguntas · mínimo 70/100</p>' : '<p>Registra tu CN antes de estudiar para que el avance quede asociado a tu perfil.</p>') +
+    '<aside class="notice">Entorno de estudio. Usa datos ficticios mientras el CN no se verifique.</aside>' +
+    '<form id="profile-form" data-code="' + (manual?.code || '') + '"><label>Nombres y apellidos<input name="name" maxlength="100" required autocomplete="name" value="' +
+    esc(current.name) + '"></label><label>Usuario CN<input name="cn" maxlength="40" required autocomplete="username" value="' + esc(current.cn) + '"></label>' + guestOption +
+    '<p class="feedback" role="status"></p><button class="primary">' + (manual ? 'Comenzar evaluación' : 'Guardar perfil') + '</button> ' +
+    btn(manual ? '← Volver al manual' : '← Biblioteca', manual ? manualLink(manual.code) : '#biblioteca') + '</form></section>');
+}
+
+async function startExam(manual, person) {
+  const route = location.hash;
+  const prior = await learning.last(person.cn, manual.code);
+  if (location.hash !== route) return;
+  const selected = selectQuestions(manual.questions, prior);
+  if (selected.length !== maxQuestions) {
+    return show('<section class="panel"><h1>Evaluación pendiente</h1><p>El banco aún no tiene diez preguntas respaldadas por la fuente.</p>' +
+      btn('Volver al manual', manualLink(manual.code)) + '</section>');
+  }
+  activeExam = {
+    manual, person, selected, options: selected.map(() => shuffled([0, 1, 2, 3])),
+    answers: Array(maxQuestions).fill(null), index: 0, started: Date.now()
+  };
+  renderExam();
+}
+
+function renderExam(focus = true) {
+  const { manual, person, selected, options, answers, index } = activeExam;
+  const question = selected[index];
+  const sourcePage = manual.pages[question.page - 1];
+  const illustration = question.id >= (manual.activities?.illustrationFrom ?? Infinity) ?
+    photo(sourcePage.figures[0] || sourcePage.preview, 'Ilustración original · página ' + question.page, sourcePage.thumbnails?.[0]) : '';
+  show('<section class="panel narrow"><div class="row"><span class="eyebrow">EVALUACIÓN · ' + esc(person.cn) + '</span><strong>' +
+    (index + 1) + ' de ' + maxQuestions + '</strong></div><p class="muted">' + esc(manual.title) + '</p>' +
+    bar(index + 1, maxQuestions, 'Pregunta actual') + '<form id="exam-form"><fieldset><legend>' + esc(question.prompt) + '</legend>' +
+    illustration + '<div class="choices">' +
+    options[index].map((option, position) => '<label class="radio-choice"><input type="radio" name="answer" value="' + option + '" required' +
+      (answers[index] === option ? ' checked' : '') + '><span>' + String.fromCharCode(65 + position) + '. ' + esc(question.options[option]) + '</span></label>').join('') +
+    '</div></fieldset><div class="row"><button type="button" data-back' + (index === 0 ? ' disabled' : '') +
+    '>← Anterior</button><button class="primary">' + (index === maxQuestions - 1 ? 'Calificar evaluación' : 'Siguiente →') +
+    '</button></div></form></section>', focus);
+}
+
+function gradeExam() {
+  const exam = activeExam;
+  if (!exam || exam.answers.includes(null)) return;
+  activeExam = null;
+  const { manual, person, selected, answers, started } = exam;
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+  const ids = selected.map(question => question.id);
+  const choices = answers.map((option, index) => ({ id: ids[index], option }));
+  const scored = choices.map(({ id, option }) => ({ id, correct: option === 0 }));
+  const score = scored.filter(answer => answer.correct).length * 10;
+  const seconds = Math.max(0, Math.min(86400, Math.round((Date.now() - started) / 1000)));
+  const submission = { ...person, code: manual.code, key, answers: choices, seconds };
+  const attempt = { ...person, code: manual.code, revision: manual.revision, key, ids, answers: scored, score, seconds, date: new Date().toISOString() };
+  const saved = learning.record(attempt, submission);
+  const wrong = selected.filter((_, index) => !scored[index].correct);
+  const chapters = [...new Set(wrong.map(question => question.chapter))];
+  show('<section class="panel narrow result"><span class="eyebrow">' + esc(manual.title) + '</span><h1 class="' +
+    (score >= passingScore ? 'success' : 'warning') + '">' + (score >= passingScore ? 'APROBADO' : 'NO APROBADO') +
+    '</h1><div class="score">' + score + '<small>/100</small></div><p>' + esc(person.name) + ' · ' + esc(person.cn) +
+    ' · ' + esc(timeLabel(attempt.date)) + '</p><p id="save-status" role="status"></p><p>La aprobación académica no constituye autorización para intervenir maquinaria.</p>' +
+    (chapters.length ? '<h2>Temas para reforzar</h2><ul>' + chapters.map(chapter => {
+      const item = manual.chapters[chapter - 1];
+      const pages = [...new Set(wrong.filter(question => question.chapter === chapter).map(question => question.page))];
+      return '<li><a href="' + chapterLink(manual.code, chapter) + '">' + esc(item.title) + ' · p. ' + pages.join(', ') + '</a></li>';
+    }).join('') + '</ul>' : '') + '<div class="actions">' + btn('Volver al manual', manualLink(manual.code)) +
+    '<button class="primary" data-retry="' + manual.code + '">Realizar nueva evaluación</button></div></section>');
+  const status = document.getElementById('save-status');
+  status.textContent = saved.local ? 'Resultado guardado en este navegador.' : 'El navegador rechazó el guardado local.';
+  saved.sync.then(synced => {
+    if (synced) status.textContent = 'Resultado guardado en el servidor.';
+    else if (saved.local && location.protocol !== 'file:') status.textContent += ' Sincronización pendiente.';
+    else if (!saved.local) status.textContent += ' El resultado solo está disponible durante esta sesión.';
+  });
+}
+
+function route() {
+  activeExam = null;
+  const [section, code, index] = location.hash.slice(1).split('/');
+  const manual = byCode.get(code);
+  if (section === 'manual' && manual) return modulePage(manual);
+  if (section === 'capitulo' && manual) return chapterPage(manual, Number(index));
+  if (section === 'registro' && manual) return formPage(manual);
+  if (section === 'trazabilidad') return tracePage(manual);
+  if (section === 'perfil') return formPage();
+  if (section === 'admin') return renderAdmin();
+  return library();
+}
+
+app.addEventListener('input', event => {
+  if (event.target.closest('#library-filters')) libraryCards(Object.fromEntries(new FormData(event.target.form)));
+  if (event.target.name === 'answer' && activeExam) activeExam.answers[activeExam.index] = Number(event.target.value);
+});
+
+app.addEventListener('change', event => {
+  if (event.target.id === 'trace-filter') location.hash = '#trazabilidad' + (event.target.value ? '/' + event.target.value : '');
+});
+
+app.addEventListener('click', async event => {
+  const control = event.target.closest('button, [data-focus]');
+  if (!control) return;
+  if (control.dataset.focus) {
+    event.preventDefault();
+    document.querySelector('#' + control.dataset.focus + ' input')?.focus();
+  }
+  if (control.dataset.zoom) {
+    const image = document.getElementById('zoomimg');
+    image.src = control.dataset.zoom;
+    image.alt = control.dataset.alt;
+    document.getElementById('zoom').showModal();
+  }
+  if (control.dataset.feedback) control.closest('.activity').querySelector('[role="status"]').textContent = control.dataset.feedback;
+  if (control.hasAttribute('data-back')) {
+    activeExam.index--;
+    renderExam();
+  }
+  if (control.dataset.complete) {
+    const index = Number(control.dataset.complete);
+    const manual = byCode.get(control.dataset.code);
+    control.disabled = true;
+    const saved = learning.mark(manual.code, index);
+    if (!saved.local && !await saved.sync) {
+      document.getElementById('progress-status').textContent = learning.status;
+      control.disabled = false;
+      return;
+    }
+    location.hash = index < manual.chapters.length ? chapterLink(manual.code, index + 1) : '#registro/' + manual.code;
+  }
+  if (control.dataset.retry) {
+    control.disabled = true;
+    await startExam(byCode.get(control.dataset.retry), learning.person);
+  }
+});
+
+app.addEventListener('submit', async event => {
+  const form = event.target;
+  if (form.matches('#library-filters')) return event.preventDefault();
+  if (form.matches('[data-association], [data-sequence]')) {
+    event.preventDefault();
+    const fields = [...form.querySelectorAll('select')];
+    const right = fields.filter(field => field.value === field.dataset.correct).length;
+    const solution = fields.map(field => field.dataset.correct).join(' · ');
+    form.querySelector('[role="status"]').textContent = right === fields.length ? 'Correcto. Completaste la actividad.' :
+      right + ' de ' + fields.length + ' correctas. Solución en el orden mostrado: ' + solution;
+  }
+  if (form.id === 'profile-form') {
+    event.preventDefault();
+    const values = new FormData(form);
+    const person = { name: values.get('name').trim(), cn: values.get('cn').trim().toUpperCase() };
+    const status = form.querySelector('[role="status"]');
+    if (!person.name || !person.cn) {
+      status.textContent = 'Escribe el nombre y el CN.';
+      return;
+    }
+    const saved = learning.signIn(person, values.has('guest'));
+    const manual = byCode.get(form.dataset.code);
+    document.getElementById('profile-link').textContent = person.cn;
+    status.textContent = saved.local ? 'Perfil guardado en este navegador.' : learning.status;
+    if (manual) {
+      form.querySelector('button').disabled = true;
+      await startExam(manual, person);
+    } else {
+      saved.sync.then(synced => { if (synced) status.textContent = 'Perfil guardado en el servidor.'; });
+    }
+  }
+  if (form.id === 'exam-form') {
+    event.preventDefault();
+    const value = new FormData(form).get('answer');
+    if (value === null) return;
+    activeExam.answers[activeExam.index] = Number(value);
+    if (activeExam.index === maxQuestions - 1) gradeExam();
+    else {
+      activeExam.index++;
+      renderExam();
+    }
+  }
+});
+
+window.addEventListener('hashchange', route);
+route();

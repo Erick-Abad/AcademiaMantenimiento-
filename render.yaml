@@ -10,5 +10,9 @@ services:
       mountPath: /var/data
       sizeGB: 1
     envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_TOKEN
+        sync: false
       - key: DATA_DIR
         value: /var/data

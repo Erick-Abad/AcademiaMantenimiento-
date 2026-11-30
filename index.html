@@ -1,3 +1,32 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Academia Técnica | Envasado</title><style>
-*{box-sizing:border-box}body{margin:0;background:#edf2f5;color:#173044;font:16px/1.55 system-ui,sans-serif}header{background:#102b3d;color:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}header b{letter-spacing:2px}small,.muted{color:#647789}header small{color:#b4c8d5}main{max-width:1100px;margin:auto;padding:26px 18px}h1{font-size:clamp(30px,5vw,48px);line-height:1.1;margin:12px 0}h2{line-height:1.2}button,a.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 19px;cursor:pointer;background:#ffc845;color:#172c3a;text-decoration:none;display:inline-block}button:hover{filter:brightness(.94)}button:focus-visible{outline:3px solid #168dba}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#e4edf2;color:#183b53}.hero{background:linear-gradient(125deg,#12374a,#176d73);color:white;border-radius:22px;padding:32px;position:relative;overflow:hidden}.hero p{max-width:680px;color:#d7e8eb}.tag{font-size:12px;font-weight:800;letter-spacing:1.5px;color:#fbd061}.panel{background:white;padding:24px;border-radius:18px;margin:18px 0;box-shadow:0 3px 14px #1530440c}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.tile{background:white;border:1px solid #dce6ec;border-radius:16px;padding:20px;text-align:left;color:#173044;min-height:140px;display:flex;flex-direction:column;gap:8px}.tile strong{font-size:19px}.num{color:#16796e;font-size:30px;font-weight:800}.track{height:10px;background:#dbe6ea;border-radius:20px;overflow:hidden}.fill{height:100%;background:#158979;transition:width .25s}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.notice{background:#fff4d5;border-left:5px solid #e0a420;padding:14px;border-radius:8px;margin:16px 0}.photo{width:100%;max-width:800px;display:block;margin:12px auto;border-radius:10px;border:1px solid #dce5eb}.flip{min-height:120px;background:#e4f2f1;color:#164c49;border:1px solid #bedbd9;white-space:normal;width:100%}.big{font-size:35px;font-weight:800}.choices{display:grid;gap:10px;margin:20px 0}.choice{background:white;border:2px solid #dce5eb;color:#173044;text-align:left}.choice.selected{border-color:#16796e;background:#dff3ef}.feedback{min-height:28px;color:#17685b;font-weight:700}input{display:block;width:100%;padding:14px;border:1px solid #acbecb;border-radius:8px;font:inherit;margin:6px 0 18px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;text-align:left;border-bottom:1px solid #dce6ec}footer{text-align:center;padding:24px;color:#647789;font-size:12px}details{padding:12px 0;border-bottom:1px solid #ddd}summary{cursor:pointer;font-weight:700}a{color:#126f85}.scroll{overflow:auto}dialog{border:none;border-radius:14px;max-width:95vw;max-height:95vh}dialog img{max-width:85vw;max-height:78vh} @media(max-width:500px){.hero,.panel{padding:18px}.grid{grid-template-columns:1fr 1fr}.tile{min-height:120px;padding:12px}.tile strong{font-size:15px}.num{font-size:24px}}
-</style><header><div><b>ACADEMIA TÉCNICA</b><br><small>ENVASADO / FORMACIÓN INDUSTRIAL</small></div><button class="secondary" onclick="home()">Inicio</button></header><main id="app"></main><footer>Material de estudio • GYE-ENV-LOT-014 / GYE-ENV-SOP-076 • V2 • Prototipo local</footer><dialog id="zoom"><button onclick="this.parentNode.close()">Cerrar ×</button><img id="zoomimg" alt="Imagen ampliada"></dialog><script src="app.js"></script><script src="shared-results.js"></script></html>
+﻿<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Academia Técnica de Envasado V3.0</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="content/sources.js"></script>
+  <script defer src="content/editorial.js"></script>
+  <script defer src="content/questions.js"></script>
+  <script defer src="content/legacy.js"></script>
+  <script defer src="content/activities.js"></script>
+  <script defer src="content/catalog.js"></script>
+  <script defer src="storage.js"></script>
+  <script defer src="admin.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#app" onclick="document.getElementById('app').focus();return false">Ir al contenido</a>
+  <header class="site-header">
+    <a class="brand" href="#biblioteca"><span class="brand-mark" aria-hidden="true">▥</span><span>Academia Técnica <small>Envasado · V3.0</small></span></a>
+    <nav aria-label="Navegación principal">
+      <a href="#biblioteca">Biblioteca</a><a href="#trazabilidad">Trazabilidad</a><a href="#admin">Administración</a><a id="profile-link" href="#perfil">Mi perfil</a>
+    </nav>
+  </header>
+  <main id="app" tabindex="-1"></main>
+  <footer>Academia Técnica de Envasado V3.0 · Material de estudio pendiente de validación de Seguridad</footer>
+  <dialog id="zoom" aria-label="Imagen ampliada"><button type="button" onclick="this.parentNode.close()">Cerrar</button><img id="zoomimg" alt=""></dialog>
+  <noscript>Activa JavaScript para consultar la biblioteca y realizar las evaluaciones.</noscript>
+</body>
+</html>

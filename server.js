@@ -1,6 +1,8 @@
 const fs = require('node:fs/promises');
+const { createReadStream } = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { adminAllowed, createLearningHandler } = require('./learning');
 
 const root = __dirname;
 const dataDirectory = process.env.DATA_DIR || path.join(root, 'data');
@@ -9,7 +11,10 @@ const maxBodyBytes = 16 * 1024;
 const mimeTypes = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.js': 'text/javascript; charset=utf-8',
+  '.pdf': 'application/pdf',
   '.png': 'image/png',
   '.txt': 'text/plain; charset=utf-8'
 };
@@ -129,6 +134,12 @@ function sendJson(response, statusCode, value) {
 async function handleRequest(request, response) {
   const url = new URL(request.url, 'http://localhost');
 
+  if (url.pathname.startsWith('/api/v3/')) {
+    return handleLearning(request, response, url);
+  }
+  if (url.pathname === '/api/results' && !adminAllowed(request)) {
+    return sendJson(response, 401, { error: 'El historial anterior requiere acceso administrativo.' });
+  }
   if (url.pathname === '/api/results' && request.method === 'GET') {
     sendJson(response, 200, await readRecords());
     return;
@@ -176,19 +187,31 @@ async function handleRequest(request, response) {
 
   const filePath = path.resolve(root, `.${pathname}`);
   const relativePath = path.relative(root, filePath);
-  if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+  const webPath = relativePath.split(path.sep).join('/');
+  const publicFiles = ['index.html', 'styles.css', 'app.js', 'storage.js', 'admin.js'];
+  const isContent = /^content\/(catalog|sources|editorial|legacy|questions|activities)\.js$/.test(webPath);
+  const isAsset = webPath.startsWith('assets/') && /\.(png|jpg|jpeg|pdf)$/i.test(webPath) &&
+    !webPath.split('/').some(part => part.startsWith('.'));
+  if (!publicFiles.includes(webPath) && !isContent && !isAsset) {
     response.writeHead(403);
     response.end('Acceso denegado.');
     return;
   }
 
   try {
-    const content = await fs.readFile(filePath);
+    const stat = await fs.stat(filePath);
+    if (!stat.isFile()) {
+      response.writeHead(404);
+      return response.end('No encontrado.');
+    }
     response.writeHead(200, {
       'Content-Type': mimeTypes[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
+      'Content-Length': stat.size,
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-cache'
     });
-    response.end(request.method === 'HEAD' ? undefined : content);
+    if (request.method === 'HEAD') return response.end();
+    createReadStream(filePath).on('error', error => response.destroy(error)).pipe(response);
   } catch (error) {
     if (error.code === 'ENOENT' || error.code === 'EISDIR') {
       response.writeHead(404);
@@ -198,6 +221,8 @@ async function handleRequest(request, response) {
     throw error;
   }
 }
+
+const handleLearning = createLearningHandler(dataDirectory, { readJsonBody, sendJson, readLegacy: readRecords });
 
 function createServer() {
   return http.createServer((request, response) => {
