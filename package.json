@@ -1,10 +1,9 @@
 {
-  "name": "academia-tecnica-envasado",
-  "version": "3.0.0",
+  "name": "pte-llenadora",
   "private": true,
   "engines": { "node": ">=22" },
   "scripts": {
-    "start": "node server.js",
-    "test": "node --test"
+    "start": "npm --prefix \"Llenadora L6\" start",
+    "test": "npm --prefix \"Llenadora L6\" test"
   }
 }
