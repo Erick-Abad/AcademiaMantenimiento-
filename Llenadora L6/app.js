@@ -5,12 +5,27 @@ const app = document.getElementById('app');
 const siteLine = document.documentElement.dataset.line === 'L7' ? 'L7' : 'L6';
 document.title = 'PTE Llenadora ' + siteLine + ' | Academia Técnica de Envasado V3.0';
 document.querySelectorAll('[data-site-line]').forEach(element => { element.textContent = siteLine; });
-if (location.protocol !== 'file:') {
-  const switchLine = document.getElementById('line-switch');
-  switchLine.href = siteLine === 'L7' ? '/' : '/l7/';
-  switchLine.textContent = siteLine === 'L7' ? 'Ir a L6' : 'Ir a L7';
-  switchLine.hidden = false;
+const equipmentMenus = document.querySelectorAll('.equipment-menu');
+for (const link of document.querySelectorAll('[data-study-line]')) {
+  if (link.dataset.studyLine === siteLine) link.setAttribute('aria-current', 'true');
+  if (location.protocol === 'file:') {
+    link.href = link.dataset.studyLine === 'L6' ? 'index.html' : 'http://localhost:3000/l7/';
+  }
 }
+document.addEventListener('click', event => {
+  for (const menu of equipmentMenus) {
+    if (!menu.contains(event.target) || event.target.closest('[data-study-line]')) menu.open = false;
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  for (const menu of equipmentMenus) {
+    if (menu.open && menu.contains(document.activeElement)) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
+  }
+});
 const byCode = new Map(catalog.map(manual => [manual.code, manual]));
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'

@@ -163,10 +163,24 @@ async function main() {
     await send('Emulation.clearDeviceMetricsOverride');
     await go('#biblioteca', '#library-cards');
     assert.equal(await evaluate('document.querySelectorAll(".manual-card").length'), 16);
-    assert.equal(await evaluate('document.querySelector("#line-switch").getAttribute("href")'), '/l7/');
-    await send('Page.navigate', { url: base + 'l7/' });
+    assert.equal(await evaluate('document.querySelector(".equipment-menu summary").textContent.trim()'), 'Llenadora');
+    assert.equal(await evaluate('document.querySelector(".equipment-menu [aria-current]").textContent'), 'L6');
+    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll(".equipment-menu a"), link => link.textContent)'), ['L6', 'L7']);
+    await evaluate('document.querySelector(".equipment-menu summary").click()');
+    assert(await evaluate('document.querySelector(".equipment-menu").open'));
+    await evaluate(`(() => {
+      const link = document.querySelector('[data-study-line="L7"]');
+      link.focus();
+      link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    })()`);
+    assert(await evaluate('!document.querySelector(".equipment-menu").open && document.activeElement.matches(".equipment-menu summary")'));
+    await evaluate(`(() => {
+      document.querySelector('.equipment-menu summary').click();
+      document.querySelector('[data-study-line="L7"]').click();
+    })()`);
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 6'), 'biblioteca L7');
     assert.equal(await evaluate('document.querySelector("h1").textContent'), 'PTE Llenadora L7');
+    assert.equal(await evaluate('document.querySelector(".equipment-menu [aria-current]").textContent'), 'L7');
     assert(await evaluate('learning.person === null'));
     await go('#trazabilidad', '#trace-filter');
     assert.equal(await evaluate('document.querySelectorAll("tbody tr").length'), 29);
