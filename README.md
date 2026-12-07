@@ -1,10 +1,34 @@
 # PTE Llenadora
 
-- [Llenadora L6](Llenadora%20L6/README.md) reúne la academia actual con su código, evaluaciones, recursos y [PDF originales](Llenadora%20L6/documentos/). La biblioteca conserva el alcance impreso de cada fuente. La aplicación de esos procedimientos a L6 está pendiente de validación con Seguridad.
-- [Llenadora L7](Llenadora%20L7/COBERTURA-DOCUMENTAL.md) reúne seis procedimientos, sus [PDF originales](Llenadora%20L7/documentos/) y un historial de aprendizaje propio.
+- **Llenadora** reúne [L6](Llenadora/Llenadora%20L6/README.md) y [L7](Llenadora/Llenadora%20L7/COBERTURA-DOCUMENTAL.md), con sus documentos, contenidos y evaluaciones.
+- **Lavadora** reúne [Validación L6](Lavadora/L6/README.md), con 10 procedimientos, 18 capítulos interactivos y sus PDF de referencia.
 
-Desde la raíz ejecuta `npm.cmd start` en PowerShell. Abre `http://localhost:3000` y elige **L6** o **L7** en el menú **Llenadora**. También puedes entrar directamente a L7 en `http://localhost:3000/l7/`. Ejecuta `npm.cmd test` para verificar ambas líneas. Para consultar L6 sin servidor, abre `index.html` directamente en el navegador.
+Desde la raíz ejecuta `npm.cmd start` en PowerShell. La [portada](http://localhost:3000/) reúne el acceso del participante, el inicio de sesión administrativo y la biblioteca. Desde allí puedes abrir [Llenadora L6](http://localhost:3000/l6/) o [Llenadora L7](http://localhost:3000/l7/). Ejecuta `npm.cmd test` para verificar el proyecto. Para consultar L6 sin servidor, abre `index.html` directamente en el navegador y elige **Llenadora L6**.
 
-Los archivos de resultados de L6 se conservan en `DATA_DIR`, y L7 guarda su historial en `DATA_DIR/l7`. Con la configuración local predeterminada, `DATA_DIR` es `Llenadora L6/data`.
+Los archivos de resultados de L6 se conservan en `DATA_DIR`, y L7 guarda su historial en `DATA_DIR/l7`. Con la configuración local predeterminada, `DATA_DIR` es `Llenadora/Llenadora L6/data`.
 
-Para actualizar los recursos visuales de L7 tras cambiar las fuentes, ejecuta desde esta raíz `python "Llenadora L6/tools/extract_documents.py" "Llenadora L7"`. Si agregas un código nuevo, registra sus temas y preguntas con el procedimiento descrito en el README de L6.
+Las [clases de Lavadora](http://localhost:3000/lavadora/) están en la biblioteca común. Operarios y contratistas estudian la misma versión. En [Administración](http://localhost:3000/administracion/), **Preparar enseñanza** asigna el curso completo y genera un código individual. El participante utiliza [el acceso con código](http://localhost:3000/capacitacion/) para registrar su avance y rendir la evaluación. **Evaluaciones** reúne los intentos registrados de Lavadora L6, Llenadora L6 y Llenadora L7.
+
+En **Enseñanzas** puedes revisar los módulos de las bibliotecas de Llenadora L6 y L7 y abrir la vista previa del curso asignable de Lavadora. La misma vista previa aparece en **Preparar enseñanza**, antes de generar el código.
+
+Los PDF originales y las reproducciones de páginas completas se consultan en **Administración → Enseñanzas** con una sesión administrativa. La biblioteca y el curso asignado muestran clases, figuras didácticas y actividades.
+
+Las asignaciones y los intentos de Lavadora se guardan en `DATA_DIR/capacitaciones.json`. Las cuentas configuradas localmente guardan un hash de contraseña en `DATA_DIR/administradores.json`, excluido de Git. Para configurar o reemplazar una clave local, pasa una contraseña de al menos 12 caracteres por la entrada estándar de `node "Llenadora/Llenadora L6/tools/configurar-admin.js" erick` o cambia el argumento a `nelson`. La cuenta de Nelson queda pendiente hasta que se configure su clave.
+
+En el servidor publicado, configura `ADMIN_ERICK_PASSWORD` y, cuando corresponda, `ADMIN_NELSON_PASSWORD` como secretos del servicio. `ADMIN_TOKEN` se reserva para clientes existentes de las API de Llenadora. Las pruebas automatizadas usan credenciales y datos ficticios.
+
+## Despliegue en Render
+
+1. Vincula la rama `main` a un servicio web **Node** con `npm install` para la compilación y `npm start` para iniciar. Usa un disco persistente en `/var/data` y configura `NODE_ENV=production`, `DATA_DIR=/var/data` y la clave administrativa en **Environment**. El archivo `render.yaml` incluye el disco y la configuración para un Blueprint.
+2. Desde la copia local que contiene los PDF, ejecuta `npm.cmd run empaquetar:originales`. El paquete `originales-academia.tar.gz` reúne los PDF y las páginas completas. Contiene documentos privados.
+3. Usa el destino que aparece en **Connect → SSH** en el servicio de Render. Abre **Símbolo del sistema** en la carpeta del paquete y reemplaza `USUARIO@HOST` en este comando por dicho destino.
+
+   ```cmd
+   ssh -T USUARIO@HOST "umask 077 && mkdir -p /var/data/originales && tar -xzf - -C /var/data/originales" < originales-academia.tar.gz
+   ```
+
+4. Entra como administrador y abre un original en **Enseñanzas**. La biblioteca, los códigos de capacitación y las evaluaciones pueden funcionar aunque el paquete aún no se haya transferido. En ese caso, el administrador verá un error 404 al intentar abrir un original.
+
+Render conserva los originales bajo `DATA_DIR/originales`. Si tu servicio usa otro disco, puedes indicar la ubicación exacta con `PRIVATE_DOCUMENTS_DIR`. Consulta la [configuración de SSH en Render](https://render.com/docs/ssh).
+
+Para actualizar los recursos visuales de L7 tras cambiar las fuentes, ejecuta desde esta raíz `python "Llenadora/Llenadora L6/tools/extract_documents.py" "Llenadora/Llenadora L7"`. Las figuras de Lavadora se regeneran con `python Lavadora/L6/tools/extraer_recursos.py`.

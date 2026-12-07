@@ -1,0 +1,129 @@
+const { createHash, randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
+const { promisify } = require('node:util');
+const { createJsonStore } = require('./learning');
+
+const derive = promisify(scrypt);
+const digest = value => createHash('sha256').update(value).digest('hex');
+const sessionSeconds = 8 * 60 * 60;
+const people = [
+  { id: 'erick', name: 'ERICK ABAD MONSERRATE', variable: 'ADMIN_ERICK_PASSWORD' },
+  { id: 'nelson', name: 'NELSON DANILO CANDELARIO', variable: 'ADMIN_NELSON_PASSWORD' }
+];
+const dummySalt = randomBytes(16).toString('hex');
+
+function createAdminAuth(dataDirectory) {
+  const store = createJsonStore(dataDirectory, 'administradores.json', () => ({ accounts: {}, sessions: [] }));
+  const limits = new Map();
+  const environments = new Map();
+
+  function configured(person, state) {
+    if (process.env[person.variable]) {
+      if (!environments.has(person.id)) environments.set(person.id, passwordRecord(process.env[person.variable]));
+      return environments.get(person.id);
+    }
+    return state.accounts[person.id] || null;
+  }
+
+  function lookup(request, state) {
+    const token = (request.headers.cookie || '').match(/(?:^|;\s*)pte_admin=([a-f0-9]{64})(?:;|$)/)?.[1];
+    if (!token) return null;
+    const session = state.sessions.find(item => item.hash === digest(token) && item.expires > Date.now());
+    const person = session && people.find(item => item.id === session.person);
+    return person && { session, person };
+  }
+
+  async function current(request) {
+    const state = await store.read();
+    const entry = lookup(request, state);
+    if (!entry) return null;
+    const password = await configured(entry.person, state);
+    return password?.hash === entry.session.passwordHash ? { id: entry.person.id, name: entry.person.name } : null;
+  }
+
+  function cookie(response, token, duration) {
+    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    response.setHeader('Set-Cookie', 'pte_admin=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + duration + secure);
+  }
+
+  async function passwordRecord(password) {
+    if (typeof password !== 'string' || password.length < 12 || password.length > 256) {
+      throw Error('La contraseña administrativa debe tener entre 12 y 256 caracteres.');
+    }
+    const salt = randomBytes(16).toString('hex');
+    return { salt, hash: (await derive(password, salt, 32)).toString('hex') };
+  }
+
+  function track(request) {
+    const now = Date.now();
+    if (limits.size >= 1024) {
+      for (const [key, entry] of limits) {
+        if (entry.until <= now) limits.delete(key);
+      }
+      if (limits.size >= 1024) limits.delete(limits.keys().next().value);
+    }
+    const key = request.socket.remoteAddress;
+    if (!limits.has(key) || limits.get(key).until <= now) limits.set(key, { count: 0, until: now + 10 * 60 * 1000 });
+    return limits.get(key).count++ < 12;
+  }
+
+  async function api(request, response, route, { sendJson, readJsonBody }) {
+    const method = request.method;
+    if (route === 'cuentas' && method === 'GET') {
+      return sendJson(response, 200, people.map(({ id, name }) => ({ id, name })));
+    }
+    if (route === 'sesion' && method === 'GET') {
+      const person = await current(request);
+      if (!person) return sendJson(response, 401, { error: 'Inicia sesión en Administración.' });
+      return sendJson(response, 200, { person, accounts: await accounts() });
+    }
+    if (method !== 'POST' || !['entrar', 'salir'].includes(route)) {
+      return sendJson(response, 404, { error: 'Ruta administrativa no encontrada.' });
+    }
+    if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] || '')) {
+      return sendJson(response, 415, { error: 'Se requiere una solicitud JSON.' });
+    }
+    if (route === 'salir') {
+      const entry = lookup(request, await store.read());
+      if (entry) await store.update(state => { state.sessions = state.sessions.filter(item => item.hash !== entry.session.hash); });
+      cookie(response, '', 0);
+      return sendJson(response, 200, { ok: true });
+    }
+    if (!track(request)) return sendJson(response, 429, { error: 'Demasiados intentos. Inténtalo en unos minutos.' });
+    const input = await readJsonBody(request);
+    const person = people.find(item => item.id === input?.account);
+    const password = typeof input?.password === 'string' && input.password.length <= 256 ? input.password : '';
+    const record = person && await configured(person, await store.read());
+    const candidate = await derive(password, record?.salt || dummySalt, 32);
+    if (!record || !timingSafeEqual(candidate, Buffer.from(record.hash, 'hex'))) {
+      return sendJson(response, 401, { error: 'La cuenta o la contraseña son incorrectas.' });
+    }
+    const token = randomBytes(32).toString('hex');
+    await store.update(state => {
+      state.sessions = state.sessions.filter(item => item.expires > Date.now());
+      state.sessions.push({ person: person.id, hash: digest(token), expires: Date.now() + sessionSeconds * 1000, passwordHash: record.hash });
+    });
+    limits.delete(request.socket.remoteAddress);
+    cookie(response, token, sessionSeconds);
+    return sendJson(response, 200, { person: { id: person.id, name: person.name } });
+  }
+
+  async function accounts() {
+    const state = await store.read();
+    return Promise.all(people.map(async person => ({
+      name: person.name, active: Boolean(await configured(person, state))
+    })));
+  }
+
+  async function provision(id, password) {
+    if (!people.some(person => person.id === id)) throw Error('Selecciona erick o nelson.');
+    const record = await passwordRecord(password);
+    await store.update(state => {
+      state.accounts[id] = record;
+      state.sessions = state.sessions.filter(item => item.person !== id);
+    });
+  }
+
+  return { api, current, provision };
+}
+
+module.exports = { createAdminAuth };

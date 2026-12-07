@@ -1,0 +1,52 @@
+{
+  "GYE-ENV-SWI-216": {
+    "filename": "AJUSTE MENORES LAVADORA DE BOTELLAS LÍNEA 2 _ Acadia.pdf",
+    "pages": 4,
+    "sha256": "411d592006fcc5832a3cca469d3669b7d363b313a312579afae030d9a94f0cf0"
+  },
+  "GYE-ENV-SWI-068": {
+    "filename": "CALIBRACIÓN DE DUCHAS DE ENJUAGUE - LAVADORA DE BOTELLAS KRONES LÍNEA 2 _ Acadia.pdf",
+    "pages": 4,
+    "sha256": "691383d5be7051358bee112eeb1bf339c9c52cb1a63842db01fa022e4411e87f"
+  },
+  "GYE-ENV-SWI-1081": {
+    "filename": "CAMBIO DE SERVOMOTOR EN LAVADORA KHS L2 _ Acadia.pdf",
+    "pages": 12,
+    "sha256": "28115652b1914b6d6d5fd85615156a937539177d0889f07ffc94629686d084c4"
+  },
+  "GYE-ENV-SOP-217": {
+    "filename": "GYE-ENV-OPE-LBKR-L2 OPERACIÓN LAVADORA DE BOTELLAS KRONES LÍNEA 2 _ Acadia.pdf",
+    "pages": 24,
+    "sha256": "89e2e642bf1875488e91ca974c240ecabaaa80bfbdc43bb3368448f2a409c90e"
+  },
+  "GYE-ENV-SWI-213": {
+    "filename": "MANTENIMIENTO LIMPIEZA EN LAVADORA DE BOTELLAS KRONES LÍNEA 2 _ Acadia.pdf",
+    "pages": 11,
+    "sha256": "00436ae1072fb51bac0378c9d085f1c83a8884e6037343027101d2701b820802"
+  },
+  "GYE-ENV-SWI-214": {
+    "filename": "MANTENIMIENTO LUBRICACIÓN LAVADORA DE BOTELLAS KRONES LÍNEA 2 _ Acadia.pdf",
+    "pages": 9,
+    "sha256": "2a16ad3e6b026b24c9381c887b54a1023e022cf6b6a40dc5e46a2999e7c836c5"
+  },
+  "GYE-ENV-SWI-093": {
+    "filename": "MONTAJE DE CEPILLOS EN SISTEMA EXTRACTOR DE ETIQUETAS - LAVADORA DE BOTELLAS KRONES LÍNEA 2 _ Acadia.pdf",
+    "pages": 6,
+    "sha256": "f76250b540a3701d3d7f487df0fcb64a7700c241bcc94699cd0fdfde4c4afe49"
+  },
+  "GYE-ENV-SWI-896": {
+    "filename": "MONTAJE DE INSERTOS PLÁSTICOS EN LAVADORA DE BOTELLAS KRONES LINEA 2 _ Acadia.pdf",
+    "pages": 4,
+    "sha256": "696470dbe33ad973bfd08f7b3fcb81b6ca781dc0824a1884c1f997755bb5121e"
+  },
+  "GYE-ENV-LOT-209": {
+    "filename": "SAM & LOTOTO LAVADORA DE BOTELLAS KRONES LÍNEA 2. _ Acadia.pdf",
+    "pages": 3,
+    "sha256": "276c6e75f97dfe1243d555c13a295197ac440cf92eef47b5fc0536a8443a17f2"
+  },
+  "GYE-ENV-SWI-1080": {
+    "filename": "SINCRONIZACIÓN DE CARGA Y DESCARGA - LAVADORA DE BOTELLAS KHS LÍNEA 2 _ Acadia.pdf",
+    "pages": 32,
+    "sha256": "581e2ecfadb19757a154181d9810f64ea888123196ab214989dc228742cfa541"
+  }
+}

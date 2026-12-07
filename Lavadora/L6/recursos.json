@@ -1,0 +1,92 @@
+{
+  "6": {
+    "code": "GYE-ENV-LOT-209",
+    "page": 2,
+    "description": "Elementos de protección agrupados por riesgo"
+  },
+  "7": {
+    "code": "GYE-ENV-SOP-217",
+    "page": 11,
+    "description": "Controles e inspecciones en producción"
+  },
+  "8": {
+    "code": "GYE-ENV-SOP-217",
+    "page": 8,
+    "description": "Guías y transportador de la lavadora"
+  },
+  "9": {
+    "code": "GYE-ENV-SOP-217",
+    "page": 12,
+    "description": "Tabla de temperaturas y controles de producción"
+  },
+  "10": {
+    "code": "GYE-ENV-SOP-217",
+    "page": 6,
+    "description": "Referencias visuales de los suministros"
+  },
+  "11": {
+    "code": "GYE-ENV-SWI-1081",
+    "page": 8,
+    "description": "Servomotor y sujeción a la base"
+  },
+  "12": {
+    "code": "GYE-ENV-SWI-093",
+    "page": 4,
+    "description": "Cepillo y fijaciones del extractor"
+  },
+  "13": {
+    "code": "GYE-ENV-SWI-068",
+    "page": 3,
+    "description": "Figuras de calibración de las duchas"
+  },
+  "14": {
+    "code": "GYE-ENV-SOP-217",
+    "page": 16,
+    "description": "Guías y mandos de cambio de formato"
+  },
+  "15": {
+    "code": "GYE-ENV-SWI-1080",
+    "page": 31,
+    "description": "Comprobación de interferencias en carga y descarga"
+  },
+  "16": {
+    "code": "GYE-ENV-SWI-214",
+    "page": 2,
+    "description": "Esquema del sistema de lubricación centralizado"
+  },
+  "17": {
+    "code": "GYE-ENV-SWI-214",
+    "page": 3,
+    "description": "Ubicación de los reductores principales"
+  },
+  "18": {
+    "code": "GYE-ENV-SOP-217",
+    "page": 10,
+    "description": "Referencia visual de la comprobación de bombas"
+  },
+  "19": {
+    "code": "GYE-ENV-SWI-214",
+    "page": 5,
+    "description": "Puntos de lubricación en el conjunto de descarga"
+  },
+  "20": {
+    "code": "GYE-ENV-SWI-093",
+    "page": 3,
+    "description": "Fijaciones del conjunto extractor"
+  },
+  "21": {
+    "code": "GYE-ENV-SWI-896",
+    "page": 3,
+    "description": "Figuras del montaje de insertos"
+  },
+  "22": {
+    "code": "GYE-ENV-SWI-1081",
+    "page": 6,
+    "description": "Conexión del encoder del servomotor"
+  },
+  "23": {
+    "code": "GYE-ENV-SOP-217",
+    "page": 22,
+    "description": "Renglones del plan de reacción ante novedades"
+  }
+}

@@ -4,3 +4,9 @@ node_modules/
 .env.*
 !.env.example
 .academia-backup-*.zip
+*.pdf
+**/assets/**/pagina-*.jpg
+**/assets/**/pagina-*.jpeg
+**/assets/**/pagina-*.png
+**/assets/jog-[1-5].png
+/originales-academia.tar.gz

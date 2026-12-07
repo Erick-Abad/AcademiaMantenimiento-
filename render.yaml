@@ -14,5 +14,7 @@ services:
         value: production
       - key: ADMIN_TOKEN
         sync: false
+      - key: ADMIN_ERICK_PASSWORD
+        sync: false
       - key: DATA_DIR
         value: /var/data

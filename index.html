@@ -3,10 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="0; url=Llenadora%20L6/index.html">
-  <title>PTE Llenadora</title>
+  <title>Academia Técnica de Envasado</title>
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <a href="Llenadora%20L6/index.html">Abrir PTE Llenadora · L6</a>
+  <header class="site-header">
+    <a class="brand" href="/">Academia Técnica de Envasado</a>
+    <nav aria-label="Accesos">
+      <a href="/capacitacion/" data-local="http://localhost:3000/capacitacion/">Acceso con código</a>
+      <a href="/administracion/" data-local="http://localhost:3000/administracion/">Administración</a>
+    </nav>
+  </header>
+  <main id="app">
+    <section class="hero compact">
+      <div><h1>Academia Técnica<br>de Envasado</h1>
+        <p>Elige un equipo para estudiar sus clases.</p></div>
+    </section>
+    <div class="grid">
+      <section class="panel">
+        <h2>Llenadora</h2>
+        <p>Estudia los procedimientos y practica con las clases de cada línea.</p>
+        <div class="actions">
+          <a class="btn primary" href="/l6/" data-local="Llenadora/Llenadora%20L6/index.html">Abrir L6</a>
+          <a class="btn" href="/l7/" data-local="http://localhost:3000/l7/">Abrir L7</a>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Lavadora de botellas</h2>
+        <p>Validación L6 · 18 clases interactivas sobre seguridad, operación y mantenimiento.</p>
+        <a class="btn primary" href="/lavadora/" data-local="http://localhost:3000/lavadora/">Abrir curso de Lavadora</a>
+      </section>
+    </div>
+  </main>
+  <script>
+    const fromFile = location.protocol === 'file:';
+    if (fromFile) {
+      document.querySelector('link[rel="stylesheet"]').href = 'Llenadora/Llenadora%20L6/styles.css';
+      document.querySelectorAll('[data-local]').forEach(link => { link.href = link.dataset.local; });
+      document.querySelector('.brand').href = 'index.html';
+    }
+    if (location.hash) {
+      const oldLibrary = fromFile ? 'Llenadora/Llenadora%20L6/index.html' : '/l6/';
+      location.replace(location.hash === '#admin' && !fromFile ? '/administracion/#evaluaciones' : oldLibrary + location.hash);
+    }
+  </script>
 </body>
 </html>
