@@ -154,6 +154,7 @@ function lessonBody(lesson) {
 function evaluationPanel(course, example = false) {
   const completedCount = course.lessons.filter(lesson => course.completed.includes(lesson.id)).length;
   const remaining = course.lessons.length - completedCount;
+  const pendingModules = course.safety?.withoutSpecificSafety.filter(code => !course.reviewedModules?.includes(code)) || [];
   const assessment = course.assessment;
   const bankStatus = assessment?.bankComplete
     ? 'Banco completo: 30 preguntas.'
@@ -163,9 +164,12 @@ function evaluationPanel(course, example = false) {
     '<p>' + completedCount + ' de ' + course.lessons.length + ' capítulos estudiados. Puntaje mínimo de ' +
     course.passingScore + '/100.</p>' +
     '<p class="' + (assessment?.bankComplete ? '' : 'training-warning') + '">' + bankStatus +
-    (assessment?.ready ? ' Se presentarán 8 preguntas aleatorias del curso.' : '') + '</p>' +
+    (assessment?.ready ? ' Se presentarán 8 preguntas al azar, con 5 de Seguridad y 3 de Procedimiento.' : '') + '</p>' +
     (example || !course.assigned ? '<p>La evaluación solo está disponible si este curso está asignado a tu código.</p>' :
       !assessment?.ready ? '<p>El curso requiere un banco de 30 preguntas para habilitar la evaluación.</p>' :
+      remaining === 0 && pendingModules.length ? '<p>Confirma Seguridad en los procedimientos pendientes.</p><ul>' +
+        pendingModules.map(code => '<li><a href="' + libraryView.manualLink(code) + '">' +
+          safe(course.documents.find(document => document.code === code).title) + '</a></li>').join('') + '</ul>' :
       remaining === 0 ? '<button id="start-exam" class="primary">Realizar evaluación del curso</button>' :
       '<p>Completa ' + (remaining === 1 ? 'el capítulo pendiente' : 'los ' + remaining + ' capítulos pendientes') +
       ' para iniciar la evaluación.</p>') +
@@ -178,15 +182,56 @@ function evaluationAttempts(attempts) {
     row([readableDate(item.finishedAt), item.score + '/100', item.passed ? 'Aprobado' : 'No aprobado']))) : '';
 }
 
+function lessonHref(lesson) {
+  const chapters = studyCourse.lessons.filter(candidate => candidate.code === lesson.code);
+  return chapterLink(lesson.code, chapters.indexOf(lesson) + 1);
+}
+
+function safetyList(ids, completed) {
+  if (!ids.length) return '';
+  return '<ul class="chapter-list">' + ids.map(id => {
+    const lesson = studyCourse.lessons.find(item => item.id === id);
+    const reviewed = completed?.includes(id);
+    return '<li><a href="' + lessonHref(lesson) + '"><span>' + safe(lesson.title) +
+      '</span><small>' + (reviewed ? 'Revisado · ' : '') + safe(lesson.code) + '</small></a></li>';
+  }).join('') + '</ul>';
+}
+
+function safetySection(ids, completed, module = '') {
+  if (!ids.length) return '';
+  const reviewed = completed?.filter(id => ids.includes(id)).length;
+  const confirmed = module && studyCourse.reviewedModules?.includes(module);
+  const moduleReview = module && completed ?
+    '<p>Este procedimiento utiliza la Seguridad general del curso. Confirma aquí que la revisaste antes de iniciar.</p>' +
+    (confirmed ? '<p><strong>Seguridad confirmada para este procedimiento.</strong></p>' :
+      reviewed === ids.length ? '<form data-review-security="' + safe(module) + '"><button class="primary">Confirmar Seguridad para este procedimiento</button>' +
+      '<p class="feedback training-error" role="status"></p></form>' :
+      '<p>Completa primero todos los capítulos iniciales de Seguridad.</p>') : '';
+  return '<section class="panel safety-panel" id="course-safety" tabindex="-1"><div class="row"><h2>Seguridad</h2>' +
+    (completed ? '<strong>' + reviewed + ' de ' + ids.length + ' revisados</strong>' : '') +
+    '</div><p>Revisa y confirma estos capítulos antes de continuar con el procedimiento.</p>' +
+    safetyList(ids, completed) + moduleReview + '</section>';
+}
+
 function modulePage(manual, completed) {
-  const next = manual.chapters.findIndex(chapter => !completed?.includes(chapter.id));
-  show(libraryView.moduleHeader(manual, chapterLink(manual.code, next < 0 ? 1 : next + 1),
-    next > 0 ? 'Continuar estudio' : 'Abrir capítulos') +
-    '<section class="panel"><div class="row"><div><h2>Capítulos del curso</h2><p>' + manual.chapters.length + ' de estudio</p></div></div>' +
+  const safety = studyCourse.safety;
+  const required = [...(safety?.first || []), ...(safety?.modules[manual.code] || [])];
+  const pending = completed ? required.filter(id => !completed.includes(id)) : [];
+  const next = manual.chapters.find(chapter => !completed?.includes(chapter.id)) || manual.chapters[0];
+  const nextSafety = studyCourse.lessons.find(lesson => lesson.id === pending[0]);
+  const procedure = manual.chapters.filter(chapter => !required.includes(chapter.id));
+  const moduleReview = safety?.withoutSpecificSafety.includes(manual.code) ? manual.code : '';
+  const needsConfirmation = completed && moduleReview && !studyCourse.reviewedModules?.includes(moduleReview);
+  show(libraryView.moduleHeader(manual, needsConfirmation && !nextSafety ? '#seguridad/' + safe(manual.code) : lessonHref(nextSafety || next),
+    nextSafety || needsConfirmation ? 'Revisar Seguridad' : 'Abrir capítulo') +
+    safetySection(required, completed, moduleReview) +
+    (procedure.length ? '<section class="panel"><h2>Procedimiento</h2>' +
     (completed ? libraryView.bar(manual.chapters.filter(chapter => completed.includes(chapter.id)).length, manual.chapters.length, 'Progreso del procedimiento') : '') +
-    '<ol class="chapter-list">' + manual.chapters.map((chapter, index) => '<li><a href="' + chapterLink(manual.code, index + 1) + '"><span>' +
-      safe(chapter.title) + '</span><small>' + (completed?.includes(chapter.id) ? 'Estudiado · ' : '') + 'p. ' + chapter.page + '</small></a></li>').join('') +
-    '</ol></section><section class="panel"><h2>Control documental</h2><dl class="metadata"><div><dt>Código</dt><dd>' + safe(manual.code) +
+    '<ol class="chapter-list">' + procedure.map(chapter => chapter.pending ?
+      '<li class="locked-chapter"><span>' + safe(chapter.title) + '</span><small>Bloqueado hasta revisar Seguridad</small></li>' :
+      '<li><a href="' + lessonHref(chapter) + '"><span>' + safe(chapter.title) + '</span><small>' +
+      (completed?.includes(chapter.id) ? 'Estudiado · ' : '') + 'p. ' + chapter.page + '</small></a></li>').join('') +
+    '</ol></section>' : '') + '<section class="panel"><h2>Control documental</h2><dl class="metadata"><div><dt>Código</dt><dd>' + safe(manual.code) +
     '</dd></div><div><dt>Revisión</dt><dd>' + safe(manual.revision || 'Por confirmar') + '</dd></div><div><dt>Máquina</dt><dd>' +
     safe(manual.machine) + '</dd></div><div><dt>Línea en la fuente</dt><dd>' + safe(libraryView.lineText(manual)) + '</dd></div>' +
     (manual.origin ? '<div><dt>Origen del procedimiento</dt><dd>' + safe(manual.origin) + '</dd></div>' : '') + '</dl></section>');
@@ -195,12 +240,26 @@ function modulePage(manual, completed) {
 function chapterPage(manual, index, completed) {
   const chapter = manual.chapters[index - 1];
   const read = completed?.includes(chapter.id);
-  show(libraryView.chapterHeader(manual, chapter, index, read) + lessonBody(chapter) +
+  const safety = studyCourse.safety;
+  const required = [...(safety?.first || []), ...(safety?.modules[manual.code] || [])];
+  const isSafety = required.includes(chapter.id);
+  if (chapter.pending) {
+    return show(libraryView.chapterHeader(manual, chapter, index, false) +
+      '<p role="status">Revisa y confirma Seguridad para abrir este procedimiento.</p>' +
+      safetyList(chapter.pending, completed) + (chapter.moduleReview ?
+        libraryView.btn('Seguridad del procedimiento', libraryView.manualLink(manual.code), 'primary') : '') + '</section>');
+  }
+  const nextSafety = isSafety && completed && required.find(id => id !== chapter.id && !completed.includes(id));
+  const next = nextSafety ? studyCourse.lessons.find(item => item.id === nextSafety) : manual.chapters[index];
+  const previous = manual.chapters[index - 2];
+  show(libraryView.chapterHeader(manual, chapter, index, read) + (isSafety ? '<p class="notice">Seguridad obligatoria</p>' : '') + lessonBody(chapter) +
     '</section>' +
     '<section class="panel row chapter-nav">' +
-    libraryView.btn(index > 1 ? '← Capítulo anterior' : '← Procedimiento', index > 1 ? chapterLink(manual.code, index - 1) : libraryView.manualLink(manual.code)) +
-    (completed && !read ? '<form data-study="' + chapter.id + '"><button class="primary">Marcar como estudiado</button><p class="feedback training-error" role="status"></p></form>' : '') +
-    (index < manual.chapters.length ? libraryView.btn('Siguiente capítulo →', chapterLink(manual.code, index + 1)) :
+    libraryView.btn(previous && !previous.pending ? '← Capítulo anterior' : '← Procedimiento', previous && !previous.pending ?
+      lessonHref(previous) : libraryView.manualLink(manual.code)) +
+    (completed && !read ? '<form data-study="' + chapter.id + '"><button class="primary">' +
+      (isSafety ? 'Confirmar revisión de Seguridad' : 'Marcar como estudiado') + '</button><p class="feedback training-error" role="status"></p></form>' : '') +
+    (next && !next.pending ? libraryView.btn(nextSafety ? 'Siguiente revisión de Seguridad →' : 'Siguiente capítulo →', lessonHref(next)) :
       libraryView.btn('Volver al procedimiento', libraryView.manualLink(manual.code))) + '</section>');
 }
 
@@ -208,13 +267,21 @@ function renderStudy() {
   const course = studyCourse;
   const completed = course.completed || null;
   const courseLink = completed ? '#curso/' + encodeURIComponent(course.courseId) : '#biblioteca';
+  const firstSafety = course.safety?.first || [];
+  const firstPending = completed && firstSafety.find(id => !completed.includes(id));
   const modules = course.documents.map(document => {
     const chapters = course.lessons.filter(chapter => chapter.code === document.code);
-    return { ...document, chapters, itemCount: chapters.length, listHref: courseLink, listLabel: completed ? 'Mi curso' : 'Biblioteca' };
+    const safetyPending = completed && chapters.some(chapter => chapter.pending);
+    return { ...document, chapters, safetyPending, itemCount: chapters.length, listHref: courseLink, listLabel: completed ? 'Mi curso' : 'Biblioteca' };
   });
   const [section, code, chapter] = location.hash.slice(1).split('/');
   const manual = modules.find(candidate => candidate.code === code);
   const index = Number(chapter);
+  if (section === 'seguridad' && manual) {
+    modulePage(manual, completed);
+    document.getElementById('course-safety')?.focus();
+    return;
+  }
   if (section === 'manual' && manual) return modulePage(manual, completed);
   if (section === 'capitulo' && manual && Number.isInteger(index) && index > 0 && index <= manual.chapters.length) {
     return chapterPage(manual, index, completed);
@@ -232,7 +299,9 @@ function renderStudy() {
   }
   show(libraryView.page({
     manuals: modules, title: course.libraryTitle, example: course.documents[0].code,
-    description: course.description, listTitle: completed ? 'Documentos del curso' : undefined,
+    description: course.description, listTitle: course.safety ? 'Procedimientos' : undefined,
+    beforeList: safetySection(firstSafety, completed) + (!completed ? safetyCoverage(course) : ''),
+    safetyHref: firstPending ? lessonHref(course.lessons.find(lesson => lesson.id === firstPending)) : undefined,
     extra: '<p class="notice">' + safe(course.notice) + '</p>'
   }));
   libraryView.populate(app, modules, manual => completed ? manual.chapters.filter(item => completed.includes(item.id)).length : null, 'retos');
@@ -259,6 +328,11 @@ function renderCourse(course) {
   studyCourse = course;
   const assigned = Boolean(course.assigned);
   const participant = typeof course.name === 'string';
+  if (participant && !libraryPage) {
+    const url = new URL(location.href);
+    url.searchParams.set('curso', course.courseId);
+    history.replaceState(null, '', url);
+  }
   document.title = course.libraryTitle + ' | ' + siteName;
   const brand = document.getElementById('washer-brand');
   brand.textContent = course.libraryTitle;
@@ -285,6 +359,7 @@ function renderExam(exam) {
     safe(studyCourse.libraryTitle) + '</h1><button id="return-course" type="button">Volver al curso</button>' +
     '<form id="exam" class="training-exam">' +
     exam.questions.map((question, index) => '<fieldset data-code="' + safe(question.code) + '"><legend>' + (index + 1) + '. ' + safe(question.prompt) + '</legend>' +
+      '<p class="training-question-category">' + (question.safety ? 'Seguridad' : 'Procedimiento') + '</p>' +
       question.options.map((option, position) => '<label class="radio-choice"><input type="radio" name="q' + index + '" value="' + position +
         '" required><span>' + safe(option) + '</span></label>').join('') + '</fieldset>').join('') +
     '<p class="feedback training-error" role="status"></p><button class="primary">Enviar evaluación</button></form></section>');
@@ -510,9 +585,18 @@ function teachingMeta(course) {
   return count(course.lessons, 'clase') + ' · ' + count(course.documents, 'documento');
 }
 
+function safetyCoverage(course) {
+  const missing = course.safety?.withoutSpecificSafety || [];
+  if (!missing.length) return '';
+  const references = course.documents.filter(document => missing.includes(document.code));
+  return '<details class="panel safety-coverage"><summary>Procedimientos con Seguridad general (' + missing.length +
+    ')</summary><p>Estos procedimientos requieren confirmar Seguridad general individualmente. Falta incorporar material específico.</p><ul>' +
+    references.map(document => '<li>' + safe(document.code) + ' · ' + safe(document.title) + '</li>').join('') + '</ul></details>';
+}
+
 function coursePreview(course) {
   return '<p class="teaching-meta">' + teachingMeta(course) + ' · Aprobación ' + course.passingScore + '/100</p>' +
-    '<p>' + safe(course.sourceContext || 'Los PDF identifican equipos de ' + course.sourceLine + '.') + '</p>' +
+    '<p>' + safe(course.sourceContext || 'Los PDF identifican equipos de ' + course.sourceLine + '.') + '</p>' + safetyCoverage(course) +
     '<details class="training-item"><summary>Competencias y contenido de estudio</summary><ol>' +
     course.lessons.map(lesson => '<li><strong>' + safe(lesson.title) + '</strong><p>' + safe(lesson.study) + '</p>' +
       '<a href="' + sourceLink(lesson.code, lesson.page, course.id) + '" target="_blank" rel="noopener">' + safe(lesson.code) + ' · página ' + lesson.page + '</a></li>').join('') +
@@ -521,7 +605,7 @@ function coursePreview(course) {
       safe(document.filename) + '</a> · ' + document.pages + ' páginas</li>').join('') +
     '</ul></details><details class="training-item"><summary>Banco de la evaluación del curso · ' +
     course.questionBank.length + ' de 30 preguntas' + (course.questionBank.length < 30 ? ' · requiere revisión' : '') +
-    '</summary><ol>' + course.questionBank.map(question => '<li>' + safe(question.prompt) +
+    '</summary><ol>' + course.questionBank.map(question => '<li><strong>' + (question.safety ? 'Seguridad' : 'Procedimiento') + '</strong> · ' + safe(question.prompt) +
       '<br><small>Respuesta correcta · ' + safe(question.answer) + ' · ' + safe(question.code) + ', p. ' + question.page + '</small></li>').join('') +
     '</ol></details>';
 }
@@ -529,17 +613,18 @@ function coursePreview(course) {
 function teachingCatalog(data) {
   const assigned = data.teaching.map(course => {
     const count = course.questionBank.length;
+    const safetyCount = course.questionBank.filter(question => question.safety).length;
     return '<article class="teaching-card" data-teaching-area="' + safe(course.scope) + '" data-teaching-text="' +
       safe([course.title, course.scope, ...course.documents.map(document => document.title + ' ' + document.code)].join(' ')) + '">' +
       '<span class="teaching-area">' + safe(course.scope) + '</span><h4>' + safe(course.title) + '</h4>' +
       '<p class="teaching-meta">' + course.documents.length + ' documentos · ' + course.lessons.length + ' capítulos</p>' +
       '<p class="' + (count >= 30 ? 'teaching-meta' : 'training-warning') + '">' +
       (count >= 30 ? 'Banco completo: ' : 'Banco incompleto: ') + count + ' de 30 preguntas' +
-      (count >= 30 ? '' : ' · requiere revisión') + '</p>' +
+      (count >= 30 ? ' · ' + safetyCount + ' de Seguridad' : ' · requiere revisión') + '</p>' +
       '<details class="training-item"><summary>Ver contenido (' + course.documents.length + ' PDF)</summary><ul class="training-docs">' +
       course.documents.map(document => '<li><a href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">' +
         safe(document.title) + '</a> · ' + document.pages + ' páginas</li>').join('') +
-      '</ul></details><div class="teaching-actions"><a class="btn primary" href="' + safe(course.libraryPath) +
+      '</ul></details>' + safetyCoverage(course) + '<div class="teaching-actions"><a class="btn primary" href="' + safe(course.libraryPath) +
       '">Ver procedimiento</a></div></article>';
   });
   return '<div class="teaching-filters"><label>Buscar enseñanza<input type="search" id="teaching-search" placeholder="Nombre o código del procedimiento"></label>' +
@@ -703,7 +788,8 @@ async function route() {
       renderStudy();
     } else {
       const courseHash = location.hash.match(/^#(?:curso|evaluacion)\/([^/]+)$/);
-      const courseId = courseHash ? decodeURIComponent(courseHash[1]) : studyCourse?.courseId;
+      const courseId = courseHash ? decodeURIComponent(courseHash[1]) :
+        new URLSearchParams(location.search).get('curso') || studyCourse?.courseId;
       const endpoint = libraryPage ? 'biblioteca?ruta=' + encodeURIComponent(location.pathname) :
         courseId ? 'course?curso=' + encodeURIComponent(courseId) : 'course';
       renderCourse(await request(endpoint));
@@ -814,6 +900,9 @@ app.addEventListener('submit', async event => {
     if (form.dataset.study) {
       const id = Number(form.dataset.study);
       renderCourse(await request('study', { id, course: studyCourse.courseId }));
+    }
+    if (form.dataset.reviewSecurity) {
+      renderCourse(await request('review-security', { code: form.dataset.reviewSecurity, course: studyCourse.courseId }));
     }
     if (form.id === 'exam') {
       const answers = Array.from(form.querySelectorAll('fieldset'), (_, index) => Number(data['q' + index]));

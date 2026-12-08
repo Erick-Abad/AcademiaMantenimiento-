@@ -4,6 +4,7 @@ const { promisify } = require('node:util');
 const { createJsonStore } = require('./learning');
 const { trainingExample } = require('./training-example');
 const supplementalBanks = require('./preguntas-cursos');
+const { safetyPlans, safetyQuestions } = require('./seguridad-cursos');
 const l6Manuals = require('./content/catalog');
 const l7Manuals = l6Manuals.forSources(require('../Llenadora L7/content/sources'));
 const toolCourses = [
@@ -32,7 +33,10 @@ const cookieName = 'pte_training';
 const sessionSeconds = 12 * 60 * 60;
 const courseBankSize = 30;
 const courseExamSize = 8;
-const courseBankVersion = 2;
+const examSafetyCount = 5;
+const minimumSafetyBank = 10;
+const minimumProcedureBank = 8;
+const courseBankVersion = 3;
 const profiles = new Set(['colaborador', 'contratista']);
 const courseById = new Map(courses.map(course => [course.id, course]));
 const fresh = () => ({ assignments: [] });
@@ -52,8 +56,9 @@ const teaching = courses.map(course => ({
   lessons: course.lessons.map(({ id, code, page, title, study, prompt, options }) => ({
     id, code, page, title, study, prompt, answer: options[0]
   })),
-  questionBank: questionsForCourse(course).map(({ prompt, options, code, page }) => ({
-    prompt, answer: options[0], code, page
+  safety: courseSafety(course),
+  questionBank: questionsForCourse(course).map(({ prompt, options, code, page, safety }) => ({
+    prompt, answer: options[0], code, page, safety
   }))
 }));
 const date = () => new Date().toISOString();
@@ -153,35 +158,80 @@ function questionKey(question) {
   return question.prompt.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
 }
 
+function courseSafety(course) {
+  const { first, checks } = safetyPlans[course.id];
+  const modules = Object.fromEntries(course.documents.map(({ code }) => [
+    code, course.lessons.filter(lesson => lesson.code === code && checks.includes(lesson.id)).map(lesson => lesson.id)
+  ]));
+  const withoutSpecificSafety = course.documents.filter(({ code }) =>
+    !modules[code].length && !course.lessons.some(lesson => lesson.code === code && first.includes(lesson.id))
+  ).map(({ code }) => code);
+  return { first, modules, withoutSpecificSafety };
+}
+
+function lessonRequirements(safety, lesson) {
+  if (safety.first.includes(lesson.id)) return [];
+  const checks = safety.modules[lesson.code] || [];
+  return checks.includes(lesson.id) ? safety.first : [...safety.first, ...checks];
+}
+
+function lessonAccess(safety, lesson, state) {
+  const pending = lessonRequirements(safety, lesson).filter(id => !state.completed.includes(id));
+  const moduleReview = safety.withoutSpecificSafety.includes(lesson.code) &&
+    !state.reviewedModules?.includes(lesson.code);
+  return { pending, moduleReview };
+}
+
 function questionsForCourse(course) {
   const supplement = supplementalBanks[course.id];
-  const additional = (supplement || []).map(([lessonId, prompt, ...options], index) => ({
-    ...course.lessons.find(lesson => lesson.id === lessonId), id: 'adicional-' + (index + 1), prompt, options
+  const { first, checks, topics } = safetyPlans[course.id];
+  const safetyLessons = new Set([...first, ...checks, ...topics]);
+  const additional = [...(supplement || []), ...(safetyQuestions[course.id] || [])].map(([lessonId, prompt, ...options], index) => ({
+    ...course.lessons.find(lesson => lesson.id === lessonId), id: 'adicional-' + (index + 1), prompt, options, lessonId
   }));
   const banks = course.documents.map(({ code }) => {
-    const questions = questionsFor(course, code);
-    if (!supplement) return questions;
-    const practice = course.lessons.filter(lesson => lesson.code === code).map(lesson => ({
-      ...lesson, id: 'practica-' + lesson.id, prompt: lesson.activity.prompt, options: lesson.activity.options
+    const questions = questionsFor(course, code).map(question => ({
+      ...question, lessonId: typeof question.id === 'number' ? question.id :
+        course.lessons.find(lesson => lesson.code === code && lesson.page === question.page)?.id
     }));
+    const practice = supplement ? course.lessons.filter(lesson => lesson.code === code).map(lesson => ({
+      ...lesson, id: 'practica-' + lesson.id, lessonId: lesson.id, prompt: lesson.activity.prompt, options: lesson.activity.options
+    })) : [];
     return [...questions, ...practice, ...additional.filter(question => question.code === code)];
   })
     .filter(bank => bank.length);
   const questions = [];
   const seenPrompts = new Set();
   const remaining = banks.map(bank => bank.values());
-  while (remaining.length && questions.length < courseBankSize) {
+  while (remaining.length) {
     for (const bank of remaining.splice(0)) {
       let question = bank.next().value;
       while (question && seenPrompts.has(questionKey(question))) question = bank.next().value;
       if (!question) continue;
       seenPrompts.add(questionKey(question));
-      questions.push(question);
+      const safety = (!course.moduleQuestionBanks && safetyLessons.has(question.lessonId)) ||
+        (Boolean(course.moduleQuestionBanks) &&
+          /\b(?:DPA|EPP|SAM|LOTOTO|bloqueo|aislamiento|guarda|riesgos?|peligros?|inseguras?|habilitadas|autorizar el acceso)\b/i.test(question.prompt));
+      questions.push({ ...question, safety });
       remaining.push(bank);
-      if (questions.length === courseBankSize) break;
     }
   }
-  return questions;
+  const selected = new Set(questions.filter(question => question.safety).slice(0, minimumSafetyBank));
+  const represented = new Set([...selected].map(question => question.code));
+  for (const question of questions) {
+    if (represented.has(question.code)) continue;
+    selected.add(question);
+    represented.add(question.code);
+  }
+  let procedures = [...selected].filter(question => !question.safety).length;
+  for (const question of questions) {
+    if (selected.size === courseBankSize) break;
+    if (selected.has(question)) continue;
+    if (question.safety && courseBankSize - selected.size <= minimumProcedureBank - procedures) continue;
+    selected.add(question);
+    if (!question.safety) procedures++;
+  }
+  return [...selected];
 }
 
 function uniqueQuestionCount(questions) {
@@ -198,6 +248,7 @@ function readCourseState(assignment, courseId) {
   if (courseId === assignment.course) {
     return {
       completed: assignment.completed || [],
+      reviewedModules: assignment.reviewedModules || [],
       attempts: assignment.attempts || [],
       moduleExams: assignment.moduleExams || {},
       draft: assignment.draft || null
@@ -238,16 +289,21 @@ function summary(assignment) {
   };
 }
 
-function studyView(course, includeOriginals = false) {
+function studyView(course, includeOriginals = false, state = null) {
+  const safety = courseSafety(course);
   return {
     title: course.title, libraryTitle: course.libraryTitle, libraryPath: course.libraryPath, sourceLine: course.sourceLine,
     description: course.description, notice: course.notice, passingScore: course.passingScore,
-    lessons: course.lessons.map(({ id, title, study, code, page, activity, picture }) => ({
-      id, title, study, code, page, activity, picture: picture ? {
+    safety,
+    lessons: course.lessons.map(lesson => {
+      const { id, title, study, code, page, activity, picture } = lesson;
+      const access = state && lessonAccess(safety, lesson, state);
+      if (access && (access.pending.length || access.moduleReview)) return { id, title, code, page, ...access };
+      return { id, title, study, code, page, activity, picture: picture ? {
         description: picture.description, code: picture.code, page: picture.page,
         href: picture.href || '/capacitacion/recursos/' + course.id + '/' + id + '.jpg'
-      } : null
-    })),
+      } : null };
+    }),
     documents: course.documents.map(({ sha256, filename, url, ...document }) => ({
       ...document,
       ...(includeOriginals && { pdfHref: filename
@@ -264,9 +320,10 @@ function courseView(assignment, courseId = assignment.course) {
   const questions = questionsForCourse(course);
   const visibleResult = ({ score, passed, finishedAt }) => ({ score, passed, finishedAt });
   return {
-    ...studyView(course),
+    ...studyView(course, false, state),
     courseId,
     name: assignment.name, type: assignment.type, completed: state.completed,
+    reviewedModules: state.reviewedModules || [],
     assigned: assigned.includes(courseId),
     assignedCourses: assigned.map(id => {
       const item = courseById.get(id);
@@ -283,7 +340,9 @@ function courseView(assignment, courseId = assignment.course) {
 function assessmentStatus(questions) {
   const questionCount = questions.length;
   const bankComplete = questionCount === courseBankSize && uniqueQuestionCount(questions) === courseBankSize;
-  return { questionCount, bankComplete, ready: bankComplete };
+  const safetyCount = questions.filter(question => question.safety).length;
+  return { questionCount, bankComplete, safetyCount, examSafetyCount,
+    ready: bankComplete && safetyCount >= minimumSafetyBank && questionCount - safetyCount >= minimumProcedureBank };
 }
 
 function shuffledIndices(length) {
@@ -302,7 +361,7 @@ function visibleExam(draft, questions) {
   return {
     id: draft.id, startedAt: draft.startedAt,
     questions: selectedQuestions.map((lesson, index) => ({
-      title: lesson.title, prompt: lesson.prompt, code: lesson.code, page: lesson.page,
+      title: lesson.title, prompt: lesson.prompt, code: lesson.code, page: lesson.page, safety: lesson.safety,
       options: draft.orders[index].map(option => lesson.options[option])
     }))
   };
@@ -420,7 +479,8 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       if (!await authorizeAdmin(request)) fail(401, 'Inicia sesión en Administración.');
       if (route === 'admin/ejemplo') {
         if (method !== 'GET') fail(405, 'El ejemplo es de solo lectura.');
-        return sendJson(response, 200, { catalog, teaching, libraries, ...trainingExample(courses, { summary, courseView, questionsForCourse }) });
+        return sendJson(response, 200, { catalog, teaching, libraries, ...trainingExample(courses,
+          { summary, courseView, courseSafety, questionsForCourse, examSafetyCount, courseExamSize }) });
       }
       if (method === 'GET' && route === 'admin') {
         const history = await readHistory();
@@ -451,7 +511,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       if (!allowed.length) fail(403, 'Esta biblioteca no contiene cursos asignados a tu código de acceso.');
       if (assignment && allowed.length === 1) return sendJson(response, 200, courseView(assignment, allowed[0].id));
       const views = allowed.map(course => ({
-        ...studyView(course, isAdmin),
+        ...studyView(course, isAdmin, assignment ? readCourseState(assignment, course.id) : null),
         assigned: isAdmin,
         assessment: assessmentStatus(questionsForCourse(course))
       }));
@@ -466,7 +526,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
         lessons: views.flatMap(view => view.lessons)
       });
     }
-    if (method !== 'POST' || !['admin/assign', 'admin/add-courses', 'admin/code', 'admin/delete', 'enter', 'leave', 'study', 'exam', 'finish'].includes(route)) {
+    if (method !== 'POST' || !['admin/assign', 'admin/add-courses', 'admin/code', 'admin/delete', 'enter', 'leave', 'review-security', 'study', 'exam', 'finish'].includes(route)) {
       fail(404, 'Ruta de capacitación no encontrada.');
     }
     if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] || '')) fail(415, 'Se requiere una solicitud JSON.');
@@ -534,14 +594,32 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
         fail(403, 'Este curso no está asignado a tu código de acceso.');
       }
       const courseState = writableCourseState(assignment, courseId);
+      const safety = courseSafety(course);
+      if (route === 'review-security') {
+        if (!safety.withoutSpecificSafety.includes(input.code)) fail(400, 'El procedimiento requiere revisar sus capítulos de Seguridad.');
+        if (!safety.first.every(id => courseState.completed.includes(id))) {
+          fail(409, 'Completa primero los capítulos iniciales de Seguridad.');
+        }
+        courseState.reviewedModules ||= [];
+        if (!courseState.reviewedModules.includes(input.code)) courseState.reviewedModules.push(input.code);
+        return courseView(assignment, courseId);
+      }
       if (route === 'study') {
-        if (!course.lessons.some(lesson => lesson.id === input.id)) fail(400, 'Competencia inválida.');
+        const lesson = course.lessons.find(item => item.id === input.id);
+        if (!lesson) fail(400, 'Competencia inválida.');
+        const access = lessonAccess(safety, lesson, courseState);
+        if (access.pending.length || access.moduleReview) {
+          fail(409, 'Revisa y confirma los capítulos de Seguridad pendientes antes de continuar.');
+        }
         if (!courseState.completed.includes(input.id)) courseState.completed.push(input.id);
         return courseView(assignment, courseId);
       }
       const questions = questionsForCourse(course);
       if (!assessmentStatus(questions).ready) {
-        fail(409, 'La evaluación requiere un banco de ' + courseBankSize + ' preguntas distintas.');
+        fail(409, 'La evaluación requiere 30 preguntas distintas y un banco de Seguridad completo.');
+      }
+      if (safety.withoutSpecificSafety.some(code => !courseState.reviewedModules?.includes(code))) {
+        fail(409, 'Confirma Seguridad en todos los procedimientos antes de rendir la evaluación.');
       }
       if (!course.lessons.every(lesson => courseState.completed.includes(lesson.id))) {
         fail(409, 'Completa todos los capítulos del curso antes de rendir la evaluación.');
@@ -556,13 +634,17 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
         courseState.draft = null;
       }
       if (route === 'finish') return finish(courseState, questions, course.passingScore, input);
-      const questionIndexes = shuffledIndices(questions.length).slice(0, courseExamSize);
-      const selectedQuestions = questionIndexes.map(index => questions[index]);
-      courseState.draft ||= {
-        id: randomUUID(), startedAt: date(),
-        questionIndexes, bankVersion: courseBankVersion,
-        orders: selectedQuestions.map(lesson => shuffledIndices(lesson.options.length))
-      };
+      if (!courseState.draft) {
+        const shuffled = shuffledIndices(questions.length);
+        const safety = shuffled.filter(index => questions[index].safety).slice(0, examSafetyCount);
+        const procedure = shuffled.filter(index => !questions[index].safety).slice(0, courseExamSize - examSafetyCount);
+        const questionIndexes = [...safety, ...procedure];
+        courseState.draft = {
+          id: randomUUID(), startedAt: date(),
+          questionIndexes, bankVersion: courseBankVersion,
+          orders: questionIndexes.map(index => shuffledIndices(questions[index].options.length))
+        };
+      }
       return visibleExam(courseState.draft, questions);
     });
     return sendJson(response, 200, result);
@@ -580,10 +662,15 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
     fail(404, 'Documento no disponible.');
   }
 
-  async function mayStudy(request, course) {
+  async function mayStudy(request, courseId, lessonId) {
     if (await authorizeAdmin(request)) return true;
     const assignment = sessionAssignment(request, await store.read());
-    return Boolean(assignment && assignedCourses(assignment).includes(course));
+    if (!assignment || !assignedCourses(assignment).includes(courseId)) return false;
+    const course = courseById.get(courseId);
+    const lesson = course?.lessons.find(item => item.id === lessonId);
+    if (!lesson) return false;
+    const access = lessonAccess(courseSafety(course), lesson, readCourseState(assignment, courseId));
+    return !access.pending.length && !access.moduleReview;
   }
 
   async function hasSession(request) {

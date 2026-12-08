@@ -24,6 +24,13 @@ body:has(.access-form) .site-header nav { display: none; }
 #portal-navigation[hidden], #participant-controls[hidden] { display: none; }
 #participant-controls { display: flex; align-items: center; gap: .55rem; }
 #participant-evaluation[hidden] { display: none; }
+.safety-panel { border-inline-start: .3rem solid #0b665c; }
+.safety-panel h2 { margin-block: 0; }
+.safety-coverage { margin-block: 1rem; }
+.safety-coverage summary { font-weight: 700; cursor: pointer; }
+.locked-chapter { padding: .8rem; color: #405660; }
+.locked-chapter small { display: block; }
+.training-question-category { color: #0b6458; font-size: .85rem; font-weight: 700; }
 #participant-session-status:empty { display: none; }
 .training-item { padding: .75rem 0; border-bottom: 1px solid var(--border); }
 .training-item summary { display: list-item; }

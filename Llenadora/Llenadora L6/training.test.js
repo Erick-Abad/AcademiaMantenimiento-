@@ -13,6 +13,8 @@ test('Cada curso tiene 30 preguntas distintas vinculadas a material de estudio',
   for (const course of courses) {
     const bank = questionsForCourse(course);
     assert.equal(bank.length, 30, course.id);
+    assert(bank.filter(item => item.safety).length >= 10, course.id);
+    assert(bank.filter(item => !item.safety).length >= 8, course.id);
     assert.equal(new Set(bank.map(item => item.prompt.toLocaleLowerCase('es').trim())).size, 30, course.id);
     for (const question of bank) {
       assert(course.documents.some(document => document.code === question.code && question.page > 0 && question.page <= document.pages), question.prompt);
@@ -127,6 +129,56 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal((await adminApi('cuentas/estado', { id: managed.id, active: false }, reactivatedSession)).status, 400);
   assert.equal((await adminApi('cuentas/estado', { id: managed.id, active: false })).status, 200);
   const readLibrary = (query = '') => fetch(endpoint + 'biblioteca' + query, { headers: admin }).then(res => res.json());
+  const assertExamMix = exam => {
+    assert.equal(exam.questions.length, 8);
+    assert.equal(new Set(exam.questions.map(question => question.prompt)).size, 8);
+    assert.equal(exam.questions.filter(question => question.safety).length, 5);
+  };
+  async function completeWithSafety(library, headers, courseId) {
+    const courseUrl = endpoint + 'course?' + new URLSearchParams({ curso: courseId });
+    const read = () => fetch(courseUrl, { headers }).then(res => res.json());
+    const study = id => post('study', { id, course: courseId }, headers);
+    const { first, modules, withoutSpecificSafety } = library.safety;
+    const confirmModule = code => post('review-security', { code, course: courseId }, headers);
+    const initial = await read();
+    assert(initial.assessment.ready);
+    const procedures = library.lessons.filter(lesson => !first.includes(lesson.id) && !modules[lesson.code].includes(lesson.id));
+    assert(procedures.length);
+    if (!first.every(id => initial.completed.includes(id))) {
+      const protectedLesson = procedures[0];
+      const preview = initial.lessons.find(lesson => lesson.id === protectedLesson.id);
+      assert(preview.pending.some(id => first.includes(id)), courseId);
+      assert(!preview.activity && !preview.picture, courseId);
+      assert.equal((await study(protectedLesson.id)).status, 409, courseId);
+      if (withoutSpecificSafety.length) assert.equal((await confirmModule(withoutSpecificSafety[0])).status, 409, courseId);
+      if (protectedLesson.picture) assert.equal((await fetch(base + protectedLesson.picture.href, { headers })).status, 403, courseId);
+    }
+    for (const id of first) assert.equal((await study(id)).status, 200, courseId);
+    for (const [code, checks] of Object.entries(modules)) {
+      const procedure = procedures.find(lesson => lesson.code === code);
+      if (procedure && checks.length) {
+        assert.equal((await study(procedure.id)).status, 409, code);
+        assert.deepEqual((await read()).lessons.find(lesson => lesson.id === procedure.id).pending, checks);
+      }
+      for (const id of checks) assert.equal((await study(id)).status, 200, code);
+    }
+    for (const code of withoutSpecificSafety) {
+      const procedure = procedures.find(lesson => lesson.code === code);
+      assert.equal((await study(procedure.id)).status, 409, code);
+      const locked = (await read()).lessons.find(lesson => lesson.id === procedure.id);
+      assert.deepEqual(locked.pending, []);
+      assert(locked.moduleReview && !locked.activity);
+      const result = await confirmModule(code);
+      assert.equal(result.status, 200, code);
+      assert((await result.json()).reviewedModules.includes(code));
+    }
+    assert.deepEqual((await read()).lessons, library.lessons);
+    for (const lesson of library.lessons) {
+      if (lesson.picture) assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers })).status, 200, courseId);
+      assert.equal((await study(lesson.id)).status, 200, courseId);
+    }
+    assertExamMix(await post('exam', { course: courseId }, headers).then(res => res.json()));
+  }
   const library = await readLibrary();
   assert.equal(library.lessons.length, 18);
   assert(library.lessons.every(lesson => lesson.activity.prompt && lesson.picture && !lesson.prompt && !lesson.options));
@@ -183,11 +235,10 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const authorized = { Cookie: setCookie.split(';')[0] };
   for (const route of ['/bibliotecas/', '/herramientas/', '/l6/', '/l7/']) {
     const accessible = await fetch(base + route, { redirect: 'manual', headers: authorized });
-    if (route === '/bibliotecas/') {
+    if (route === '/bibliotecas/' || route === '/herramientas/') {
       assert.equal(accessible.status, 303, route);
       assert.equal(accessible.headers.get('location'), '/capacitacion/#biblioteca');
-    } else if (route === '/herramientas/') assert.equal(accessible.status, 200, route);
-    else assert.equal(accessible.status, 303, route);
+    } else assert.equal(accessible.status, 303, route);
   }
   const participantLibrary = await fetch(endpoint + 'biblioteca', { headers: authorized }).then(res => res.json());
   assert.equal(participantLibrary.courseId, course.id);
@@ -202,12 +253,13 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal((await fetch(base + '/capacitacion/recursos/lavadora-l6/6.jpg', { headers: authorized })).status, 200);
   const enrolled = await login.json();
   assert.equal(enrolled.lessons.length, 18);
-  assert.deepEqual(enrolled.lessons, library.lessons);
+  assert.deepEqual(enrolled.lessons[0], library.lessons[0]);
+  assert(enrolled.lessons.slice(1).every(lesson => lesson.pending.includes(6) && !lesson.activity));
   assert.equal(enrolled.documents.length, 10);
-  assert.deepEqual(enrolled.assessment, { questionCount: 30, bankComplete: true, ready: true, assigned: true });
+  assert.deepEqual(enrolled.assessment, { questionCount: 30, bankComplete: true, safetyCount: 10, examSafetyCount: 5, ready: true, assigned: true });
   assert(!JSON.stringify(enrolled).includes(subject.cedula));
   const operator = await post('enter', { code: duplicate.code, cedula: subject.cedula }).then(res => res.json());
-  assert.deepEqual(operator.lessons, library.lessons);
+  assert.deepEqual(operator.lessons, enrolled.lessons);
   assert.equal((await fetch(pdf, { method: 'HEAD', headers: authorized })).status, 401);
   assert(enrolled.documents.every(document => !Object.hasOwn(document, 'filename') && !Object.hasOwn(document, 'pdfHref')));
   assert.equal((await post('exam', {}, authorized)).status, 409);
@@ -215,7 +267,10 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const moduleCode = 'GYE-ENV-LOT-209';
   assert.equal((await post('exam', { module: moduleCode }, authorized)).status, 400);
   assert.equal((await post('exam', { module: 'BUC-501037' }, authorized)).status, 400);
+  assert.equal((await post('study', { id: 7 }, authorized)).status, 409);
   assert.equal((await post('study', { id: 6 }, authorized)).status, 200);
+  assert.equal((await post('study', { id: 7 }, authorized)).status, 409);
+  assert.equal((await post('review-security', { code: 'GYE-ENV-SOP-217' }, authorized)).status, 200);
   assert.equal((await post('exam', {}, authorized)).status, 409);
   assert.equal((await post('exam', { course: 'llenadora-l6' }, authorized)).status, 403);
   const addedCourses = await post('admin/add-courses', { id: assignment.id, courses: ['llenadora-l6'] }, admin);
@@ -224,15 +279,13 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const extraCourse = await fetch(endpoint + 'course?curso=llenadora-l6', { headers: authorized }).then(res => res.json());
   assert.equal(extraCourse.courseId, 'llenadora-l6');
   assert.equal(extraCourse.assigned, true);
-  assert.deepEqual(extraCourse.assessment, { questionCount: 30, bankComplete: true, ready: true, assigned: true });
+  assert(extraCourse.assessment.ready);
   assert(extraCourse.documents.length > 1);
   assert(extraCourse.documents.every(document => Array.isArray(document.lines)));
-  assert.equal((await fetch(base + extraCourse.lessons[0].picture.href, { headers: authorized })).status, 200);
   assert.deepEqual(new Set(preview.teaching.find(item => item.id === extraCourse.courseId).questionBank.map(question => question.code)),
     new Set(extraCourse.documents.map(document => document.code)));
-  for (const lesson of extraCourse.lessons) {
-    assert.equal((await post('study', { id: lesson.id, course: extraCourse.courseId }, authorized)).status, 200);
-  }
+  await completeWithSafety(await readLibrary('?ruta=%2Fllenadora%2Fl6%2F'), authorized, extraCourse.courseId);
+  await completeWithSafety(await readLibrary('?ruta=%2Fllenadora%2Fl7%2F'), multiSession, 'llenadora-l7');
   const courseExam = await post('exam', { course: extraCourse.courseId }, authorized).then(res => res.json());
   assert.equal(courseExam.questions.length, 8);
   assert.equal(new Set(courseExam.questions.map(question => question.prompt)).size, 8);
@@ -254,6 +307,9 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.notEqual(nextCourseExam.id, courseExam.id);
   const afterCourseExam = await fetch(endpoint + 'course?curso=llenadora-l6', { headers: authorized }).then(res => res.json());
   assert.equal(afterCourseExam.attempts.length, 1);
+  for (const code of library.safety.withoutSpecificSafety) {
+    assert.equal((await post('review-security', { code }, authorized)).status, 200);
+  }
   await Promise.all(course.lessons.map(async lesson => {
     assert.equal((await post('study', { id: lesson.id }, authorized)).status, 200);
   }));
@@ -265,7 +321,8 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const washerBank = preview.teaching.find(item => item.id === course.id).questionBank;
   const correct = item => item.questions.map(question =>
     question.options.indexOf(washerBank.find(answer => answer.prompt === question.prompt && answer.code === question.code).answer));
-  const wrong = correct(exam).map(option => (option + 1) % 4);
+  assertExamMix(exam);
+  const wrong = correct(exam).map((option, index) => (option + 1) % exam.questions[index].options.length);
   const fail = await post('finish', { examId: exam.id, answers: wrong }, authorized).then(res => res.json());
   assert.deepEqual([fail.score, fail.passed], [0, false]);
   const retry = await post('exam', {}, authorized).then(res => res.json());
@@ -321,14 +378,11 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal(pasteurizerLogin.status, 200);
   const pasteurizerSession = { Cookie: pasteurizerLogin.headers.get('set-cookie').split(';')[0] };
   const pasteurizerCourse = await pasteurizerLogin.json();
-  assert.deepEqual(pasteurizerCourse.lessons, pasteurizerLibrary.lessons);
-  assert.deepEqual(pasteurizerCourse.assessment, { questionCount: 30, bankComplete: true, ready: true, assigned: true });
+  assert(pasteurizerCourse.assessment.ready);
   assert.equal((await fetch(pasteurizerPdf, { headers: pasteurizerSession })).status, 401);
   assert.equal((await fetch(pasteurizerPdf, { headers: admin }).then(res => res.text())), 'Original ficticio de Pasteurizadora');
   assert.equal((await post('exam', {}, pasteurizerSession)).status, 409);
-  for (const lesson of pasteurizerLibrary.lessons) {
-    assert.equal((await post('study', { id: lesson.id }, pasteurizerSession)).status, 200);
-  }
+  await completeWithSafety(pasteurizerLibrary, pasteurizerSession, pasteurizer.id);
   const pasteurizerExam = await post('exam', {}, pasteurizerSession).then(res => res.json());
   assert.equal(pasteurizerExam.questions.length, 8);
   assert.equal(new Set(pasteurizerExam.questions.map(item => item.prompt)).size, 8);
@@ -342,13 +396,9 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const lineOneAssignment = await post('admin/assign', { ...subject, course: washerL1.id }, admin).then(res => res.json());
   const lineOneLogin = await post('enter', { code: lineOneAssignment.code, cedula: subject.cedula });
   assert.equal(lineOneLogin.status, 200);
-  assert.deepEqual((await lineOneLogin.json()).lessons, washerL1Library.lessons);
   const lineOneSession = { Cookie: lineOneLogin.headers.get('set-cookie').split(';')[0] };
   assert.equal((await post('exam', {}, lineOneSession)).status, 409);
-  for (const lesson of washerL1Library.lessons) {
-    assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: lineOneSession })).status, 200);
-    assert.equal((await post('study', { id: lesson.id }, lineOneSession)).status, 200);
-  }
+  await completeWithSafety(washerL1Library, lineOneSession, washerL1.id);
   const lineOneExam = await post('exam', {}, lineOneSession).then(res => res.json());
   assert.equal(lineOneExam.questions.length, 8);
   const lineOneBank = questionsForCourse(washerL1);
@@ -377,15 +427,10 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const toolsAssignment = await post('admin/assign', { ...subject, course: 'herramientas-taladro' }, admin).then(res => res.json());
   const toolsLogin = await post('enter', { code: toolsAssignment.code, cedula: subject.cedula });
   assert.equal(toolsLogin.status, 200);
-  assert.deepEqual((await toolsLogin.json()).lessons, toolsLibrary.lessons);
   const toolsSession = { Cookie: toolsLogin.headers.get('set-cookie').split(';')[0] };
   assert.equal((await fetch(toolsPdf, { headers: toolsSession })).status, 401);
   assert.equal((await post('exam', {}, toolsSession)).status, 409);
-  for (const lesson of toolsLibrary.lessons) {
-    assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: toolsSession })).status, 200);
-    assert.equal((await post('study', { id: lesson.id }, toolsSession)).status, 200);
-  }
-  assert.equal((await post('exam', {}, toolsSession).then(res => res.json())).questions.length, 8);
+  await completeWithSafety(toolsLibrary, toolsSession, 'herramientas-taladro');
 
   const electricalLibrary = await readLibrary('?ruta=%2Fherramientas%2Felectricas%2F');
   assert.equal(electricalLibrary.documents[0].origin, 'Bucaramanga');
@@ -399,15 +444,10 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const electricalAssignment = await post('admin/assign', { ...subject, course: 'herramientas-electricas' }, admin).then(res => res.json());
   const electricalLogin = await post('enter', { code: electricalAssignment.code, cedula: subject.cedula });
   assert.equal(electricalLogin.status, 200);
-  assert.deepEqual((await electricalLogin.json()).lessons, electricalLibrary.lessons);
   const electricalSession = { Cookie: electricalLogin.headers.get('set-cookie').split(';')[0] };
   assert.equal((await fetch(electricalPdf, { headers: electricalSession })).status, 401);
   assert.equal((await post('exam', {}, electricalSession)).status, 409);
-  for (const lesson of electricalLibrary.lessons) {
-    assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: electricalSession })).status, 200);
-    assert.equal((await post('study', { id: lesson.id }, electricalSession)).status, 200);
-  }
-  assert.equal((await post('exam', {}, electricalSession).then(res => res.json())).questions.length, 8);
+  await completeWithSafety(electricalLibrary, electricalSession, 'herramientas-electricas');
 
   const grinderLibrary = await readLibrary('?ruta=%2Fherramientas%2Famoladora%2F');
   assert.deepEqual(grinderLibrary.documents.map(document => document.origin), ['Tuxtepec', 'Dante Robino']);
@@ -424,13 +464,8 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const grinderLogin = await post('enter', { code: grinderAssignment.code, cedula: subject.cedula });
   assert.equal(grinderLogin.status, 200);
   const grinderSession = { Cookie: grinderLogin.headers.get('set-cookie').split(';')[0] };
-  assert.deepEqual((await grinderLogin.json()).lessons, grinderLibrary.lessons);
   assert.equal((await post('exam', {}, grinderSession)).status, 409);
-  for (const lesson of grinderLibrary.lessons) {
-    assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: grinderSession })).status, 200);
-    assert.equal((await post('study', { id: lesson.id }, grinderSession)).status, 200);
-  }
-  assert.equal((await post('exam', {}, grinderSession).then(res => res.json())).questions.length, 8);
+  await completeWithSafety(grinderLibrary, grinderSession, 'herramientas-amoladora');
 
   const millLibrary = await readLibrary('?ruta=%2Fherramientas%2Ffresadora%2F');
   assert.deepEqual(millLibrary.documents.map(document => document.code), ['CMT-501267', 'CMT-501266']);
@@ -438,14 +473,9 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const millAssignment = await post('admin/assign', { ...subject, course: 'herramientas-fresadora' }, admin).then(res => res.json());
   const millLogin = await post('enter', { code: millAssignment.code, cedula: subject.cedula });
   assert.equal(millLogin.status, 200);
-  assert.deepEqual((await millLogin.json()).lessons, millLibrary.lessons);
   const millSession = { Cookie: millLogin.headers.get('set-cookie').split(';')[0] };
   assert.equal((await post('exam', {}, millSession)).status, 409);
-  for (const lesson of millLibrary.lessons) {
-    assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: millSession })).status, 200);
-    assert.equal((await post('study', { id: lesson.id }, millSession)).status, 200);
-  }
-  assert.equal((await post('exam', {}, millSession).then(res => res.json())).questions.length, 8);
+  await completeWithSafety(millLibrary, millSession, 'herramientas-fresadora');
 
   const weldingLibrary = await readLibrary('?ruta=%2Fherramientas%2Fsoldadura%2F');
   assert.deepEqual(weldingLibrary.documents.map(document => document.origin), ['Cebadas y Maltas', 'Barranquilla']);
@@ -453,14 +483,9 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const weldingAssignment = await post('admin/assign', { ...subject, course: 'herramientas-soldadura' }, admin).then(res => res.json());
   const weldingLogin = await post('enter', { code: weldingAssignment.code, cedula: subject.cedula });
   assert.equal(weldingLogin.status, 200);
-  assert.deepEqual((await weldingLogin.json()).lessons, weldingLibrary.lessons);
   const weldingSession = { Cookie: weldingLogin.headers.get('set-cookie').split(';')[0] };
   assert.equal((await post('exam', {}, weldingSession)).status, 409);
-  for (const lesson of weldingLibrary.lessons) {
-    assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: weldingSession })).status, 200);
-    assert.equal((await post('study', { id: lesson.id }, weldingSession)).status, 200);
-  }
-  assert.equal((await post('exam', {}, weldingSession).then(res => res.json())).questions.length, 8);
+  await completeWithSafety(weldingLibrary, weldingSession, 'herramientas-soldadura');
   const weldingDirectory = path.join(process.env.PRIVATE_DOCUMENTS_DIR, 'Herramientas', 'Soldadura', 'documentos');
   await fs.mkdir(weldingDirectory, { recursive: true });
   for (const { code } of weldingLibrary.documents) {

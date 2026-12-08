@@ -171,7 +171,7 @@ async function handleRequest(request, response) {
     const isAdmin = Boolean(await adminAuth.current(request));
     const hasTrainingSession = await training.hasSession(request);
     const authorized = isAdmin || hasTrainingSession;
-    if (url.pathname === '/bibliotecas/' && hasTrainingSession && !isAdmin) {
+    if (hasTrainingSession && !isAdmin && (url.pathname === '/bibliotecas/' || libraryRoutes.get(url.pathname)?.length > 1)) {
       response.writeHead(303, { Location: '/capacitacion/#biblioteca', 'Cache-Control': 'no-store' });
       return response.end();
     }
@@ -197,7 +197,9 @@ async function handleRequest(request, response) {
       const course = resource.groups.course ?? 'lavadora-l6';
       const file = resourcePath(course, Number(resource.groups.lesson));
       if (file) {
-        if (!await training.mayStudy(request, course)) return sendJson(response, 403, { error: 'Este recurso no pertenece a tu curso.' });
+        if (!await training.mayStudy(request, course, Number(resource.groups.lesson))) {
+          return sendJson(response, 403, { error: 'Este recurso aún no está disponible para tu código.' });
+        }
         return serveFile(request, response, path.join(projectRoot, file), 'private, no-store');
       }
     }

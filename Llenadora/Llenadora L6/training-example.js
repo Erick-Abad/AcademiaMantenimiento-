@@ -1,5 +1,5 @@
 // Este conjunto se genera en memoria y nunca usa el almacén de asignaciones.
-function trainingExample(courses, { summary, courseView, questionsForCourse }) {
+function trainingExample(courses, { summary, courseView, courseSafety, questionsForCourse, examSafetyCount, courseExamSize }) {
   const now = Date.now();
   const at = (daysAgo, minutesAgo = 0) => new Date(now - daysAgo * 86400000 - minutesAgo * 60000).toISOString();
 
@@ -23,11 +23,16 @@ function trainingExample(courses, { summary, courseView, questionsForCourse }) {
       const sequence = courseIndex * states.length + index + 1;
       const identifier = String(sequence).padStart(2, '0');
       const type = profiles[sequence % profiles.length];
-      const allLessons = course.lessons.map(lesson => lesson.id);
+      const safety = courseSafety(course);
+      const allLessons = [...new Set([...safety.first, ...Object.values(safety.modules).flat(), ...course.lessons.map(lesson => lesson.id)])];
       const completed = state === 'sin-ingresar' ? [] : state === 'en-curso' ? allLessons.slice(0, Math.ceil(allLessons.length / 2)) : allLessons;
+      const reviewedModules = safety.withoutSpecificSafety.filter(code =>
+        course.lessons.some(lesson => lesson.code === code && completed.includes(lesson.id)));
       const day = courseIndex % 7;
       const id = 'ejemplo-' + identifier;
-      const questions = questionsForCourse(course).slice(0, 8);
+      const bank = questionsForCourse(course);
+      const questions = [...bank.filter(question => question.safety).slice(0, examSafetyCount),
+        ...bank.filter(question => !question.safety).slice(0, courseExamSize - examSafetyCount)];
       const passedCount = Math.max(Math.ceil(questions.length * course.passingScore / 100), questions.length - (courseIndex % 3 + 1));
       const attempts = state === 'aprobado' || state === 'sin-aprobar' ? [
         attempt(id + '-final', questions, state === 'aprobado' ? passedCount : Math.floor(questions.length / 2), course.passingScore, day)
@@ -36,7 +41,7 @@ function trainingExample(courses, { summary, courseView, questionsForCourse }) {
         id, type, shart: type === 'operario' ? 'CN-EJ-' + identifier : '', identityTail: '92' + identifier,
         name: 'Participante de ejemplo ' + identifier, course: course.id,
         createdAt: at(9 + index), openedAt: state === 'sin-ingresar' ? null : at(8),
-        completed, attempts, moduleExams: {}
+        completed, reviewedModules, attempts, moduleExams: {}
       };
     });
   });

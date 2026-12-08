@@ -260,6 +260,7 @@ async function main() {
       field.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     assert.equal(await evaluate('document.querySelectorAll(".teaching-card").length'), 10);
+    assert(await evaluate('document.querySelector(".teaching-card .safety-coverage").textContent.includes("GYE-ENV-SOP-217")'));
     await evaluate('document.querySelector(".teaching-card summary").click()');
     assert.equal(await evaluate('document.querySelectorAll(".teaching-card details a").length'), 42);
     assert.equal(await evaluate('document.querySelector(".teaching-card").querySelectorAll("details a").length'), 10);
@@ -285,7 +286,7 @@ async function main() {
       await send('Page.navigate', { url: base + 'llenadora/l' + line + '/' });
       await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === ' + procedures), 'portal Llenadora L' + line);
       await evaluate('document.querySelector(".manual-card a").click()');
-      await waitFor(() => evaluate('!!document.querySelector(".chapter-list a")'), 'procedimiento de Llenadora L' + line);
+      await waitFor(() => evaluate('!!document.querySelector(".hero.compact + #course-safety .chapter-list a")'), 'procedimiento de Llenadora L' + line);
       await evaluate('document.querySelector(".chapter-list a").click()');
       await waitFor(() => evaluate('!!document.querySelector(".training-figure img")'), 'capítulo de Llenadora L' + line);
       await evaluate('document.querySelector(".training-figure img").scrollIntoView()');
@@ -444,6 +445,8 @@ async function main() {
       form.requestSubmit();
     })()`);
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 10'), 'misma biblioteca con código');
+    assert(await evaluate('document.querySelector(".hero .btn").textContent === "Revisar Seguridad"'));
+    assert(await evaluate('document.querySelector("#course-safety").compareDocumentPosition(document.querySelector("#library-cards")) & Node.DOCUMENT_POSITION_FOLLOWING'));
     assert(await evaluate('!document.querySelector("#portal-navigation").hidden && !document.querySelector("#portal-library").hidden && !document.querySelector("#participant-controls").hidden && !document.querySelector("#portal-brand").hasAttribute("href")'));
     assert(await evaluate('!document.querySelector("#start-exam")'));
     await evaluate('document.querySelector("#portal-library").click()');
@@ -454,7 +457,15 @@ async function main() {
     await waitFor(() => evaluate('document.querySelector("#course-evaluation")?.textContent.includes("18 capítulos pendientes")'), 'evaluación visible sin avance');
     assert(await evaluate('!document.querySelector("#start-exam")'));
     assert.equal(await evaluate('document.querySelectorAll(".module-card-evaluation a").length'), 0);
+    await go('#capitulo/GYE-ENV-SOP-217/1', 'a[href="#manual/GYE-ENV-SOP-217"]');
+    await waitFor(() => evaluate('document.querySelector("#app [role=status]")?.textContent.includes("Revisa y confirma Seguridad")'), 'una URL directa no omite Seguridad');
+    assert(await evaluate('!document.querySelector("[data-study]") && !document.querySelector(".training-figure")'));
     for (const document of washer.documents) {
+      if (document.code !== 'GYE-ENV-LOT-209') {
+        await go('#manual/' + document.code, '[data-review-security="' + document.code + '"]');
+        await evaluate('document.querySelector("[data-review-security]").requestSubmit()');
+        await waitFor(() => evaluate('document.querySelector("#course-safety").textContent.includes("Seguridad confirmada para este procedimiento")'), 'confirmación de Seguridad por módulo');
+      }
       const chapters = washer.lessons.filter(item => item.code === document.code);
       for (const [index, chapter] of chapters.entries()) {
         const selector = '[data-study="' + chapter.id + '"]';
@@ -468,6 +479,7 @@ async function main() {
     await waitFor(() => evaluate('!!document.querySelector("#start-exam")'), 'evaluación habilitada al completar el curso');
     await evaluate('document.querySelector("#start-exam").click()');
     await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 8'), 'evaluación de Lavadora');
+    assert.equal(await evaluate('[...document.querySelectorAll(".training-question-category")].filter(node => node.textContent === "Seguridad").length'), 5);
     const washerBank = questionsForCourse(washer);
     const expectedAnswers = washerBank.map(question => [question.code, question.prompt, question.options[0]]);
     await evaluate(`(() => {
