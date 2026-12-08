@@ -10,7 +10,8 @@ const profileLabels = { colaborador: 'Colaborador CN', contratista: 'Contratista
 const typeLabel = value => profileLabels[value] || 'Sin perfil';
 const profileOptions = Object.entries(profileLabels).map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('');
 const siteName = 'Soporte de Aprendizaje Técnico de Envasado';
-const sourceLink = (code, page) => '/capacitacion/documentos/' + encodeURIComponent(code) + '.pdf' + (page ? '#page=' + page : '');
+const sourceLink = (code, page, courseId) => '/capacitacion/documentos/' + encodeURIComponent(code) + '.pdf?curso=' +
+  encodeURIComponent(courseId) + (page ? '#page=' + page : '');
 let adminData;
 let adminSession;
 let activeExam;
@@ -19,7 +20,6 @@ const adminPage = location.pathname === '/administracion/';
 const exampleMode = adminPage && new URLSearchParams(location.search).get('vista') === 'ejemplo';
 const libraryPage = !adminPage && location.pathname !== '/capacitacion/';
 const chapterLink = (code, index) => '#capitulo/' + encodeURIComponent(code) + '/' + index;
-const moduleEvaluationLink = code => '#evaluacion-modulo/' + encodeURIComponent(code);
 const sections = [
   ['resumen', 'Resumen'],
   ['ensenanzas', 'Cursos y Biblioteca'],
@@ -152,13 +152,20 @@ function lessonBody(lesson) {
 
 function evaluationPanel(course, example = false) {
   const complete = course.completed.length === course.lessons.length;
+  const assessment = course.assessment;
+  const bankStatus = assessment?.bankComplete
+    ? 'Banco completo: 30 preguntas.'
+    : 'Banco incompleto: ' + (assessment?.questionCount || 0) + ' de 30 preguntas; requiere revisión.';
   return '<section class="panel" id="course-evaluation"><h2>Evaluación del curso completo</h2><p>' +
     safe(course.name) + ' · ' + typeLabel(course.type) + '</p>' +
-    '<p>' + course.completed.length + ' de ' + course.lessons.length + ' capítulos estudiados. Una pregunta por competencia. Puntaje mínimo de ' +
+    '<p>' + course.completed.length + ' de ' + course.lessons.length + ' capítulos estudiados. Puntaje mínimo de ' +
     course.passingScore + '/100.</p>' +
+    '<p class="' + (assessment?.bankComplete ? '' : 'training-warning') + '">' + bankStatus +
+    (assessment?.ready ? ' Se presentarán 8 preguntas aleatorias del curso.' : '') + '</p>' +
     (example || !course.assigned ? '<p>La evaluación solo está disponible si este curso está asignado a tu código.</p>' :
-      complete ? '<button id="start-exam" class="primary">Realizar evaluación</button>' :
-      '<p>Se habilita al completar las ' + course.lessons.length + ' competencias.</p>') +
+      !assessment?.ready ? '<p>La evaluación no está habilitada hasta contar con al menos 8 preguntas revisadas.</p>' :
+      complete ? '<button id="start-exam" class="primary">Realizar evaluación del curso</button>' :
+      '<p>Se habilita al completar los ' + course.lessons.length + ' capítulos del curso.</p>') +
     '<p class="feedback training-error" role="status" id="course-status"></p>' +
     evaluationAttempts(course.attempts) + '</section>';
 }
@@ -168,34 +175,11 @@ function evaluationAttempts(attempts) {
     row([readableDate(item.finishedAt), item.score + '/100', item.passed ? 'Aprobado' : 'No aprobado']))) : '';
 }
 
-function moduleEvaluation(manual, completed, passingScore) {
-  const studyCount = manual.chapters.filter(chapter => completed.includes(chapter.id)).length;
-  const studyReady = studyCount === manual.chapters.length;
-  const bankReady = manual.assessment.ready;
-  const bankStatus = manual.assessment.bankComplete
-    ? 'Banco completo: ' + manual.assessment.questionCount + ' preguntas.'
-    : 'Banco incompleto: ' + manual.assessment.questionCount + ' de 30 preguntas; requiere revisión.';
-  return '<div class="breadcrumb"><a href="#biblioteca">Mi curso</a> / <a href="' + libraryView.manualLink(manual.code) +
-    '">Módulo</a> / Evaluación</div><section class="panel module-assessment"><span class="eyebrow">EVALUACIÓN DEL MÓDULO</span><h1>' +
-    safe(manual.title) + '</h1><p>' + manual.assessment.questionCount + ' preguntas · Aprobación ' + passingScore + '/100</p>' +
-    '<p class="' + (manual.assessment.bankComplete ? '' : 'training-warning') + '">' + bankStatus +
-    (bankReady ? ' Se presentarán 8 preguntas aleatorias.' : '') + '</p>' +
-    libraryView.bar(studyCount, manual.chapters.length, 'Capítulos estudiados del módulo') +
-    '<p>' + studyCount + ' de ' + manual.chapters.length + ' capítulos estudiados.</p>' +
-    (!manual.assessment.assigned ? '<p>Este curso no está asignado a tu código; puedes consultar el procedimiento, pero no rendir la evaluación.</p>' :
-      !bankReady ? '<p>La evaluación no está habilitada hasta contar con al menos 8 preguntas. Este banco debe completarse y revisarse.</p>' :
-      studyReady ? '<button class="primary" data-module-exam="' + safe(manual.code) + '">Realizar evaluación del módulo</button>' :
-      '<p>Completa los capítulos de este módulo para habilitar la evaluación.</p>' +
-        libraryView.btn('Continuar el módulo', libraryView.manualLink(manual.code), 'primary')) +
-    '<p class="feedback training-error" role="status"></p>' + evaluationAttempts(manual.assessment.attempts) + '</section>';
-}
-
 function modulePage(manual, completed) {
   const next = manual.chapters.findIndex(chapter => !completed?.includes(chapter.id));
   show(libraryView.moduleHeader(manual, chapterLink(manual.code, next < 0 ? 1 : next + 1),
     next > 0 ? 'Continuar estudio' : 'Abrir capítulos') +
-    '<section class="panel"><div class="row"><div><h2>Capítulos</h2><p>' + manual.chapters.length + ' de estudio</p></div>' +
-    (manual.assessment?.assigned ? libraryView.btn('Evaluación del módulo', moduleEvaluationLink(manual.code), 'primary') : '') + '</div>' +
+    '<section class="panel"><div class="row"><div><h2>Capítulos del curso</h2><p>' + manual.chapters.length + ' de estudio</p></div></div>' +
     (completed ? libraryView.bar(manual.chapters.filter(chapter => completed.includes(chapter.id)).length, manual.chapters.length, 'Progreso del procedimiento') : '') +
     '<ol class="chapter-list">' + manual.chapters.map((chapter, index) => '<li><a href="' + chapterLink(manual.code, index + 1) + '"><span>' +
       safe(chapter.title) + '</span><small>' + (completed?.includes(chapter.id) ? 'Estudiado · ' : '') + 'p. ' + chapter.page + '</small></a></li>').join('') +
@@ -214,8 +198,7 @@ function chapterPage(manual, index, completed) {
     libraryView.btn(index > 1 ? '← Capítulo anterior' : '← Procedimiento', index > 1 ? chapterLink(manual.code, index - 1) : libraryView.manualLink(manual.code)) +
     (completed && !read ? '<form data-study="' + chapter.id + '"><button class="primary">Marcar como estudiado</button><p class="feedback training-error" role="status"></p></form>' : '') +
     (index < manual.chapters.length ? libraryView.btn('Siguiente capítulo →', chapterLink(manual.code, index + 1)) :
-      manual.assessment ? libraryView.btn('Evaluación del módulo →', moduleEvaluationLink(manual.code)) :
-        libraryView.btn('Volver al procedimiento', libraryView.manualLink(manual.code))) + '</section>');
+      libraryView.btn('Volver al procedimiento', libraryView.manualLink(manual.code))) + '</section>');
 }
 
 function renderStudy() {
@@ -223,11 +206,7 @@ function renderStudy() {
   const completed = course.completed || null;
   const modules = course.documents.map(document => {
     const chapters = course.lessons.filter(chapter => chapter.code === document.code);
-    const assessment = course.moduleExams?.[document.code];
-    const state = assessment?.attempts.some(attempt => attempt.passed) ? 'Aprobado' :
-      completed && chapters.every(chapter => completed.includes(chapter.id)) ? 'Disponible' : 'Pendiente de estudio';
-    return { ...document, chapters, itemCount: chapters.length, assessment, listLabel: completed ? 'Mi curso' : 'Biblioteca',
-      evaluation: assessment?.assigned ? { href: moduleEvaluationLink(document.code), state } : undefined };
+    return { ...document, chapters, itemCount: chapters.length, listLabel: completed ? 'Mi curso' : 'Biblioteca' };
   });
   const [section, code, chapter] = location.hash.slice(1).split('/');
   const manual = modules.find(candidate => candidate.code === code);
@@ -239,7 +218,6 @@ function renderStudy() {
   if (section === 'evaluacion' && completed) {
     return show('<div class="breadcrumb"><a href="#biblioteca">Mi curso</a> / Evaluación</div>' + evaluationPanel(course));
   }
-  if (section === 'evaluacion-modulo' && manual?.assessment) return show(moduleEvaluation(manual, completed, course.passingScore));
   if (section === 'trazabilidad') {
     const list = manual ? [manual] : modules;
     return show('<section class="panel"><h1>Matriz de trazabilidad</h1><p><a href="#biblioteca">' +
@@ -253,7 +231,7 @@ function renderStudy() {
     libraryView.btn('Acceso con código', '/capacitacion/') + '</section>';
   show(libraryView.page({
     manuals: modules, title: course.libraryTitle, example: course.documents[0].code,
-    description: course.description, listTitle: completed ? 'Módulos de mi curso' : undefined,
+    description: course.description, listTitle: completed ? 'Documentos del curso' : undefined,
     extra: '<p class="notice">' + safe(course.notice) + '</p>' + extra
   }));
   libraryView.populate(app, modules, manual => completed ? manual.chapters.filter(item => completed.includes(item.id)).length : null, 'retos');
@@ -266,9 +244,10 @@ function renderCatalog(items) {
     '<section class="panel"><div class="teaching-grid">' + items.map(course =>
       '<article class="teaching-card"><span class="teaching-area">' + safe(course.scope) + '</span><h2>' + safe(course.title) +
       '</h2><p>' + course.documents.length + ' documentos · ' + (course.assigned ? 'Asignado a tu código' : 'Solo consulta') +
-      '</p><ul class="training-docs">' + course.documents.map(document => '<li>' +
-        '<a href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">' + safe(document.title) + '</a></li>').join('') +
-      '</ul><a class="btn primary" href="#curso/' + encodeURIComponent(course.id) + '">Ver procedimientos</a></article>'
+      '</p><details class="training-item"><summary>Ver contenido (' + course.documents.length + ' PDF)</summary><ul class="training-docs">' +
+      course.documents.map(document => '<li><a href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">' +
+        safe(document.title) + '</a> · ' + document.pages + ' páginas</li>').join('') +
+      '</ul></details><a class="btn primary" href="#curso/' + encodeURIComponent(course.id) + '">Ver procedimiento</a></article>'
     ).join('') + '</div></section>');
 }
 
@@ -295,11 +274,10 @@ function renderCourse(course) {
 
 function renderExam(exam) {
   activeExam = exam;
-  const manual = studyCourse.documents.find(document => document.code === exam.module);
-  show('<section class="panel"><span class="eyebrow">' + (manual ? 'EVALUACIÓN DEL MÓDULO' : 'EVALUACIÓN FINAL') + '</span><h1>' +
-    safe(manual?.title || studyCourse.libraryTitle) + '</h1><button id="return-course" type="button">Volver a la evaluación</button>' +
+  show('<section class="panel"><span class="eyebrow">EVALUACIÓN DEL CURSO</span><h1>' +
+    safe(studyCourse.libraryTitle) + '</h1><button id="return-course" type="button">Volver al curso</button>' +
     '<form id="exam" class="training-exam">' +
-    exam.questions.map((question, index) => '<fieldset><legend>' + (index + 1) + '. ' + safe(question.prompt) + '</legend>' +
+    exam.questions.map((question, index) => '<fieldset data-code="' + safe(question.code) + '"><legend>' + (index + 1) + '. ' + safe(question.prompt) + '</legend>' +
       question.options.map((option, position) => '<label class="radio-choice"><input type="radio" name="q' + index + '" value="' + position +
         '" required><span>' + safe(option) + '</span></label>').join('') + '</fieldset>').join('') +
     '<p class="feedback training-error" role="status"></p><button class="primary">Enviar evaluación</button></form></section>');
@@ -316,21 +294,14 @@ function evaluationOutcome(attempt, heading) {
 
 function renderResult(attempt) {
   show('<section class="panel">' + evaluationOutcome(attempt, 'h1') +
-    '<button id="return-course" class="primary">' + (activeExam?.module ? 'Volver a la evaluación del módulo' : 'Volver al curso') +
-    '</button><p class="feedback training-error" role="status"></p></section>');
+    '<button id="return-course" class="primary">Volver al curso</button><p class="feedback training-error" role="status"></p></section>');
 }
 
 function studentExample({ course, result }) {
   return '<section class="panel admin-view" id="view-participante"><div class="dashboard-heading"><div>' +
     '<h2>Vista del estudiante</h2><p>' + safe(course.title) + '</p></div></div><div class="example-student-grid">' +
     evaluationPanel(course, true) + '<section class="panel example-score"><h2>Resultado de la evaluación final</h2>' +
-    evaluationOutcome(result, 'h3') + '</section></div><h3>Evaluaciones por módulo</h3>' +
-    table(['Módulo', 'Preguntas', 'Nota', 'Resultado'], course.documents.map(document => {
-      const exam = course.moduleExams[document.code];
-      const last = exam.attempts.at(-1);
-      return row([document.title, exam.questionCount, last ? last.score + '/100' : '—',
-        last ? last.passed ? 'Aprobado' : 'No aprobado' : 'Pendiente']);
-    })) + '</section>';
+    evaluationOutcome(result, 'h3') + '</section></div></section>';
 }
 
 async function adminLogin(message = '') {
@@ -537,35 +508,33 @@ function coursePreview(course) {
     '<p>' + safe(course.sourceContext || 'Los PDF identifican equipos de ' + course.sourceLine + '.') + '</p>' +
     '<details class="training-item"><summary>Competencias y contenido de estudio</summary><ol>' +
     course.lessons.map(lesson => '<li><strong>' + safe(lesson.title) + '</strong><p>' + safe(lesson.study) + '</p>' +
-      '<a href="' + sourceLink(lesson.code, lesson.page) + '" target="_blank" rel="noopener">' + safe(lesson.code) + ' · página ' + lesson.page + '</a></li>').join('') +
+      '<a href="' + sourceLink(lesson.code, lesson.page, course.id) + '" target="_blank" rel="noopener">' + safe(lesson.code) + ' · página ' + lesson.page + '</a></li>').join('') +
     '</ol></details><details class="training-item"><summary>Documentos de referencia</summary><ul>' +
-    course.documents.map(document => '<li><a href="' + sourceLink(document.code) + '" target="_blank" rel="noopener">' +
+    course.documents.map(document => '<li><a href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">' +
       safe(document.filename) + '</a> · ' + document.pages + ' páginas</li>').join('') +
-    '</ul></details><details class="training-item"><summary>Evaluaciones por módulo</summary>' +
-    (course.moduleExams || []).map(exam => '<details class="training-item"><summary>' + safe(exam.title) + ' · ' +
-      exam.questions.length + ' preguntas' + (exam.questions.length < 30 ? ' · Banco incompleto, revisar' : '') +
-      '</summary><ol>' + exam.questions.map(question => '<li>' + safe(question.prompt) +
-        '<br><small>Respuesta correcta · ' + safe(question.answer) + '</small></li>').join('') + '</ol></details>').join('') +
-    '</details><details class="training-item"><summary>Preguntas de la evaluación final</summary><ol>' +
-    course.lessons.map(lesson => '<li>' + safe(lesson.prompt) + '<br><small>Respuesta correcta · ' + safe(lesson.answer) + '</small></li>').join('') +
+    '</ul></details><details class="training-item"><summary>Banco de la evaluación del curso · ' +
+    course.questionBank.length + ' de 30 preguntas' + (course.questionBank.length < 30 ? ' · requiere revisión' : '') +
+    '</summary><ol>' + course.questionBank.map(question => '<li>' + safe(question.prompt) +
+      '<br><small>Respuesta correcta · ' + safe(question.answer) + ' · ' + safe(question.code) + ', p. ' + question.page + '</small></li>').join('') +
     '</ol></details>';
 }
 
 function teachingCatalog(data) {
-  const assigned = data.teaching.flatMap(course => course.documents.map(document => {
-    const exam = course.moduleExams.find(item => item.code === document.code);
-    const count = exam?.questions.length || 0;
+  const assigned = data.teaching.map(course => {
+    const count = course.questionBank.length;
     return '<article class="teaching-card" data-teaching-area="' + safe(course.scope) + '" data-teaching-text="' +
-      safe([course.title, document.title, course.scope, document.code].join(' ')) + '">' +
-      '<span class="teaching-area">' + safe(course.scope) + '</span><h4>' + safe(document.title) + '</h4>' +
-      '<p class="teaching-meta">' + safe(document.code) + ' · ' + document.pages + ' páginas</p>' +
+      safe([course.title, course.scope, ...course.documents.map(document => document.title + ' ' + document.code)].join(' ')) + '">' +
+      '<span class="teaching-area">' + safe(course.scope) + '</span><h4>' + safe(course.title) + '</h4>' +
+      '<p class="teaching-meta">' + course.documents.length + ' documentos · ' + course.lessons.length + ' capítulos</p>' +
       '<p class="' + (count >= 30 ? 'teaching-meta' : 'training-warning') + '">' +
       (count >= 30 ? 'Banco completo: ' : 'Banco incompleto: ') + count + ' de 30 preguntas' +
       (count >= 30 ? '' : ' · requiere revisión') + '</p>' +
-      '<div class="teaching-actions"><a class="btn" href="' + safe(document.pdfHref) +
-      '" target="_blank" rel="noopener">Ver contenido</a><a class="btn primary" href="' + safe(course.libraryPath) +
-      '#manual/' + encodeURIComponent(document.code) + '">Ver procedimiento</a></div></article>';
-  }));
+      '<details class="training-item"><summary>Ver contenido (' + course.documents.length + ' PDF)</summary><ul class="training-docs">' +
+      course.documents.map(document => '<li><a href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">' +
+        safe(document.title) + '</a> · ' + document.pages + ' páginas</li>').join('') +
+      '</ul></details><div class="teaching-actions"><a class="btn primary" href="' + safe(course.libraryPath) +
+      '">Ver procedimiento</a></div></article>';
+  });
   return '<div class="teaching-filters"><label>Buscar enseñanza<input type="search" id="teaching-search" placeholder="Nombre o código del procedimiento"></label>' +
     '<label>Área<select id="teaching-area"><option value="">Todas las áreas</option>' + areaOptions(data) + '</select></label></div>' +
     '<p id="teaching-empty" class="dashboard-empty" role="status" hidden>Sin coincidencias. Ajusta la búsqueda o el área.</p>' +
@@ -614,7 +583,9 @@ function refreshAssignmentPreview() {
   const courses = adminData.teaching.filter(course => selected.includes(course.id));
   document.getElementById('assignment-preview').innerHTML = courses.length
     ? '<ul>' + courses.map(course => '<li><strong>' + safe(course.title) + '</strong> · ' +
-      course.documents.length + ' PDF · ' + course.lessons.length + ' capítulos</li>').join('') + '</ul>'
+      course.documents.length + ' PDF · ' + course.lessons.length + ' capítulos · banco de ' +
+      course.questionBank.length + '/30 preguntas' + (course.questionBank.length < 30 ? ' (requiere revisión)' : '') +
+      '</li>').join('') + '</ul>'
     : '<p>Selecciona uno o más cursos para revisar la asignación.</p>';
 }
 
@@ -837,7 +808,7 @@ app.addEventListener('submit', async event => {
     if (form.id === 'exam') {
       const answers = Array.from(form.querySelectorAll('fieldset'), (_, index) => Number(data['q' + index]));
       const result = await request('finish', {
-        examId: activeExam.id, module: activeExam.module, course: studyCourse.courseId, answers
+        examId: activeExam.id, course: studyCourse.courseId, answers
       });
       studyCourse = await request('course?curso=' + encodeURIComponent(studyCourse.courseId));
       renderResult(result);
@@ -922,13 +893,15 @@ app.addEventListener('click', async event => {
   const prepare = event.target.closest('[data-prepare-course]');
   if (prepare) {
     document.getElementById('teaching-dialog').close();
-    document.getElementById('assign').elements.course.value = prepare.dataset.prepareCourse;
+    const courses = document.getElementById('assign').elements.courses;
+    for (const option of courses.options) option.selected = option.value === prepare.dataset.prepareCourse;
+    courses.dispatchEvent(new Event('change', { bubbles: true }));
     refreshAssignmentPreview();
     return;
   }
   const button = event.target.closest('button');
   if (!button || !['return-course', 'start-exam', 'admin-logout'].includes(button.id) &&
-      !button.matches('[data-copy-code], [data-code], [data-module-exam]')) return;
+      !button.matches('[data-copy-code], [data-code]')) return;
   button.disabled = true;
   try {
     if (button.id === 'admin-logout') {
@@ -939,15 +912,11 @@ app.addEventListener('click', async event => {
       await adminLogin();
     }
     if (button.id === 'return-course') {
-      const target = activeExam?.module ? moduleEvaluationLink(activeExam.module) : '#biblioteca';
       activeExam = null;
-      if (studyCourse && location.hash !== target) location.hash = target;
+      if (studyCourse && location.hash !== '#biblioteca') location.hash = '#biblioteca';
       else await route();
     }
     if (button.id === 'start-exam') renderExam(await request('exam', { course: studyCourse.courseId }));
-    if (button.dataset.moduleExam) renderExam(await request('exam', {
-      module: button.dataset.moduleExam, course: studyCourse.courseId
-    }));
     if (button.hasAttribute('data-copy-code')) {
       const field = button.closest('.code-output').querySelector('input');
       field.select();

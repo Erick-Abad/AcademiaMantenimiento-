@@ -1,5 +1,5 @@
 // Este conjunto se genera en memoria y nunca usa el almacén de asignaciones.
-function trainingExample(courses, { summary, courseView, questionsFor }) {
+function trainingExample(courses, { summary, courseView, questionsForCourse }) {
   const now = Date.now();
   const at = (daysAgo, minutesAgo = 0) => new Date(now - daysAgo * 86400000 - minutesAgo * 60000).toISOString();
 
@@ -27,22 +27,16 @@ function trainingExample(courses, { summary, courseView, questionsFor }) {
       const completed = state === 'sin-ingresar' ? [] : state === 'en-curso' ? allLessons.slice(0, Math.ceil(allLessons.length / 2)) : allLessons;
       const day = courseIndex % 7;
       const id = 'ejemplo-' + identifier;
-      const passedCount = Math.max(Math.ceil(course.lessons.length * course.passingScore / 100), course.lessons.length - (courseIndex % 3 + 1));
+      const questions = questionsForCourse(course).slice(0, 8);
+      const passedCount = Math.max(Math.ceil(questions.length * course.passingScore / 100), questions.length - (courseIndex % 3 + 1));
       const attempts = state === 'aprobado' || state === 'sin-aprobar' ? [
-        attempt(id + '-final', course.lessons, state === 'aprobado' ? passedCount : Math.floor(course.lessons.length / 2), course.passingScore, day)
+        attempt(id + '-final', questions, state === 'aprobado' ? passedCount : Math.floor(questions.length / 2), course.passingScore, day)
       ] : [];
-      const moduleExams = Object.fromEntries(course.documents.flatMap(({ code }) => {
-        const lessons = course.lessons.filter(lesson => lesson.code === code);
-        if (!lessons.length || !lessons.every(lesson => completed.includes(lesson.id))) return [];
-        const questions = questionsFor(course, code, lessons);
-        const correct = questions.length - (sequence % 2 && questions.length > 4 ? 1 : 0);
-        return [[code, { attempts: [attempt(id + '-' + code, questions, correct, course.passingScore, day + 1)] }]];
-      }));
       return {
         id, type, shart: type === 'operario' ? 'CN-EJ-' + identifier : '', identityTail: '92' + identifier,
         name: 'Participante de ejemplo ' + identifier, course: course.id,
         createdAt: at(9 + index), openedAt: state === 'sin-ingresar' ? null : at(8),
-        completed, attempts, moduleExams
+        completed, attempts, moduleExams: {}
       };
     });
   });

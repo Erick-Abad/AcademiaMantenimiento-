@@ -29,8 +29,8 @@ const derive = promisify(scrypt);
 const digest = input => createHash('sha256').update(input).digest('hex');
 const cookieName = 'pte_training';
 const sessionSeconds = 12 * 60 * 60;
-const moduleBankSize = 30;
-const moduleExamSize = 8;
+const courseBankSize = 30;
+const courseExamSize = 8;
 const profiles = new Set(['colaborador', 'contratista']);
 const courseById = new Map(courses.map(course => [course.id, course]));
 const fresh = () => ({ assignments: [] });
@@ -50,8 +50,8 @@ const teaching = courses.map(course => ({
   lessons: course.lessons.map(({ id, code, page, title, study, prompt, options }) => ({
     id, code, page, title, study, prompt, answer: options[0]
   })),
-  moduleExams: course.documents.map(({ code, title }) => ({
-    code, title, questions: questionsFor(course, code).map(({ prompt, options }) => ({ prompt, answer: options[0] }))
+  questionBank: questionsForCourse(course).map(({ prompt, options, code, page }) => ({
+    prompt, answer: options[0], code, page
   }))
 }));
 const date = () => new Date().toISOString();
@@ -144,6 +144,48 @@ function questionsFor(course, code, lessons = course.lessons.filter(lesson => le
   })));
 }
 
+function questionsForCourse(course) {
+  const banks = course.documents.map(({ code }) => questionsFor(course, code))
+    .filter(bank => bank.length);
+  const questions = [];
+  const promptKey = question => question.prompt.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
+  const seenPrompts = new Set();
+  const bankLength = Math.max(0, ...banks.map(bank => bank.length));
+  for (const bank of banks) {
+    questions.push(bank[0]);
+    seenPrompts.add(promptKey(bank[0]));
+  }
+  for (let index = 1; index < bankLength && questions.length < courseBankSize; index++) {
+    for (const bank of banks) {
+      const question = bank[index];
+      if (!question) continue;
+      const prompt = promptKey(question);
+      if (seenPrompts.has(prompt)) continue;
+      seenPrompts.add(prompt);
+      questions.push(question);
+      if (questions.length === courseBankSize) break;
+    }
+  }
+  return questions;
+}
+
+function uniqueQuestionCount(questions) {
+  return new Set(questions.map(question => question.prompt.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es'))).size;
+}
+
+function shuffledCourseQuestionIndexes(questions) {
+  const selected = [];
+  const seenPrompts = new Set();
+  for (const index of shuffledIndices(questions.length)) {
+    const prompt = questions[index].prompt.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
+    if (seenPrompts.has(prompt)) continue;
+    seenPrompts.add(prompt);
+    selected.push(index);
+    if (selected.length === courseExamSize) break;
+  }
+  return selected;
+}
+
 function assignedCourses(assignment) {
   return Array.isArray(assignment.courses) && assignment.courses.length ? assignment.courses : [assignment.course];
 }
@@ -216,6 +258,7 @@ function courseView(assignment, courseId = assignment.course) {
   const course = courseById.get(courseId);
   const state = readCourseState(assignment, courseId);
   const assigned = assignedCourses(assignment);
+  const questions = questionsForCourse(course);
   const visibleResult = ({ score, passed, finishedAt }) => ({ score, passed, finishedAt });
   return {
     ...studyView(course),
@@ -227,13 +270,12 @@ function courseView(assignment, courseId = assignment.course) {
       return item && { id: item.id, title: item.title, scope: item.scope };
     }).filter(Boolean),
     attempts: state.attempts.map(visibleResult),
-    moduleExams: Object.fromEntries(course.documents.map(({ code }) => [code, {
-      questionCount: questionsFor(course, code).length,
-      bankComplete: questionsFor(course, code).length >= moduleBankSize,
-      ready: questionsFor(course, code).length >= moduleExamSize,
-      assigned: assigned.includes(courseId),
-      attempts: (state.moduleExams?.[code]?.attempts || []).map(visibleResult)
-    }]))
+    assessment: {
+      questionCount: questions.length,
+      bankComplete: questions.length === courseBankSize,
+      ready: uniqueQuestionCount(questions) >= courseExamSize,
+      assigned: assigned.includes(courseId)
+    }
   };
 }
 
@@ -246,14 +288,14 @@ function shuffledIndices(length) {
   return values;
 }
 
-function visibleExam(draft, questions, module) {
+function visibleExam(draft, questions) {
   const selectedQuestions = draft.questionIndexes
     ? draft.questionIndexes.map(index => questions[index])
     : questions;
   return {
-    id: draft.id, startedAt: draft.startedAt, module,
+    id: draft.id, startedAt: draft.startedAt,
     questions: selectedQuestions.map((lesson, index) => ({
-      title: lesson.title, prompt: lesson.prompt,
+      title: lesson.title, prompt: lesson.prompt, code: lesson.code, page: lesson.page,
       options: draft.orders[index].map(option => lesson.options[option])
     }))
   };
@@ -371,7 +413,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       if (!await authorizeAdmin(request)) fail(401, 'Inicia sesión en Administración.');
       if (route === 'admin/ejemplo') {
         if (method !== 'GET') fail(405, 'El ejemplo es de solo lectura.');
-        return sendJson(response, 200, { catalog, teaching, libraries, ...trainingExample(courses, { summary, courseView, questionsFor }) });
+        return sendJson(response, 200, { catalog, teaching, libraries, ...trainingExample(courses, { summary, courseView, questionsForCourse }) });
       }
       if (method === 'GET' && route === 'admin') {
         const history = await readHistory();
@@ -406,13 +448,11 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       const views = library.map(course => ({
         ...studyView(course),
         assigned: isAdmin || assignedCourses(assignment).includes(course.id),
-        moduleExams: Object.fromEntries(course.documents.map(({ code }) => [code, {
-          questionCount: questionsFor(course, code).length,
-          bankComplete: questionsFor(course, code).length >= moduleBankSize,
-          ready: questionsFor(course, code).length >= moduleExamSize,
-          assigned: isAdmin || assignedCourses(assignment).includes(course.id),
-          attempts: []
-        }]))
+        assessment: {
+          questionCount: questionsForCourse(course).length,
+          bankComplete: questionsForCourse(course).length === courseBankSize,
+          ready: uniqueQuestionCount(questionsForCourse(course)) >= courseExamSize
+        }
       }));
       if (views.length === 1) return sendJson(response, 200, views[0]);
       return sendJson(response, 200, {
@@ -481,6 +521,9 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       sessionCookie(response);
       return sendJson(response, 200, { ok: true });
     }
+    if ((route === 'exam' || route === 'finish') && input.module !== undefined) {
+      fail(400, 'La evaluación se realiza una sola vez por curso completo.');
+    }
     const result = await store.update(state => {
       const assignment = mustHaveAssignment(request, state);
       const courseId = typeof input.course === 'string' ? input.course : assignment.course;
@@ -495,43 +538,32 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       if (!assignedCourses(assignment).includes(courseId)) {
         fail(403, 'Este curso no está asignado a tu código de acceso.');
       }
-      const module = course.documents.find(document => document.code === input.module);
-      if (input.module !== undefined && !module) fail(400, 'El módulo no pertenece a tu curso.');
-      const lessons = module ? course.lessons.filter(lesson => lesson.code === module.code) : course.lessons;
-      if (!lessons.length) fail(404, 'El módulo no tiene una evaluación disponible.');
-      const questions = module ? questionsFor(course, module.code, lessons) : lessons;
-      if (module && questions.length < moduleExamSize) {
-        fail(409, 'El banco de este módulo tiene ' + questions.length + ' preguntas; se requieren al menos ' +
-          moduleExamSize + ' para rendir. Debe completarse y revisarse el banco de ' + moduleBankSize + ' preguntas.');
+      const questions = questionsForCourse(course);
+      if (uniqueQuestionCount(questions) < courseExamSize) {
+        fail(409, 'El banco del curso tiene ' + questions.length + ' preguntas; se requieren al menos ' +
+          courseExamSize + ' preguntas distintas para rendir. Debe completarse y revisarse el banco de ' +
+          courseBankSize + ' preguntas.');
       }
-      if (!lessons.every(lesson => courseState.completed.includes(lesson.id))) {
-        fail(409, 'Completa los capítulos ' + (module ? 'del módulo' : 'del curso') + ' antes de rendir la evaluación.');
+      if (!course.lessons.every(lesson => courseState.completed.includes(lesson.id))) {
+        fail(409, 'Completa todos los capítulos del curso antes de rendir la evaluación.');
       }
-      let exam = courseState;
-      if (module) {
-        courseState.moduleExams ||= {};
-        exam = courseState.moduleExams[module.code] ||= { attempts: [], draft: null };
+      if (courseState.draft &&
+          (!Array.isArray(courseState.draft.questionIndexes) || courseState.draft.questionIndexes.length !== courseExamSize ||
+           new Set(courseState.draft.questionIndexes).size !== courseExamSize ||
+           courseState.draft.questionIndexes.some(index => !Number.isInteger(index) || index < 0 || index >= questions.length) ||
+           uniqueQuestionCount(courseState.draft.questionIndexes.map(index => questions[index])) !== courseExamSize ||
+           courseState.draft.orders?.length !== courseExamSize)) {
+        courseState.draft = null;
       }
-      if (module && exam.draft &&
-          (!Array.isArray(exam.draft.questionIndexes) || exam.draft.questionIndexes.length !== moduleExamSize ||
-           new Set(exam.draft.questionIndexes).size !== moduleExamSize ||
-           exam.draft.questionIndexes.some(index => !Number.isInteger(index) || index < 0 || index >= questions.length) ||
-           exam.draft.orders?.length !== moduleExamSize)) {
-        exam.draft = null;
-      }
-      if (route === 'finish') return finish(exam, questions, course.passingScore, input);
-      const questionIndexes = module
-        ? shuffledIndices(questions.length).slice(0, moduleExamSize)
-        : null;
-      const selectedQuestions = questionIndexes
-        ? questionIndexes.map(index => questions[index])
-        : questions;
-      exam.draft ||= {
+      if (route === 'finish') return finish(courseState, questions, course.passingScore, input);
+      const questionIndexes = shuffledCourseQuestionIndexes(questions);
+      const selectedQuestions = questionIndexes.map(index => questions[index]);
+      courseState.draft ||= {
         id: randomUUID(), startedAt: date(),
-        ...(questionIndexes ? { questionIndexes } : {}),
+        questionIndexes,
         orders: selectedQuestions.map(lesson => shuffledIndices(lesson.options.length))
       };
-      return visibleExam(exam.draft, questions, module?.code);
+      return visibleExam(courseState.draft, questions);
     });
     return sendJson(response, 200, result);
   }
@@ -570,4 +602,4 @@ function resourcePath(courseId, lessonId) {
   }
 }
 
-module.exports = { createTraining, courses, libraryRoutes, resourcePath };
+module.exports = { createTraining, courses, libraryRoutes, resourcePath, questionsForCourse };

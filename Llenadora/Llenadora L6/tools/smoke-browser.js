@@ -8,7 +8,12 @@ const { pathToFileURL } = require('node:url');
 
 async function waitFor(fn, description, attempts = 100) {
   for (let index = 0; index < attempts; index++) {
-    const result = await fn();
+    let result;
+    try {
+      result = await fn();
+    } catch (error) {
+      throw Error('Falló la espera de ' + description + '\n' + error.stack);
+    }
     if (result) return result;
     await delay(100);
   }
@@ -23,6 +28,7 @@ async function main() {
   process.env.ADMIN_ERICK_PASSWORD = 'contraseña-ficticia-para-navegador';
   delete process.env.ADMIN_NELSON_PASSWORD;
   const { createServer } = require('../server');
+  const { questionsForCourse } = require('../training');
   const catalog = require('../content/catalog');
   const [washer] = require('../../../Lavadora/L6/curso');
   const server = createServer();
@@ -54,7 +60,7 @@ async function main() {
       if (pending.has(message.id)) {
         const [resolve, reject] = pending.get(message.id);
         pending.delete(message.id);
-        if (message.error) reject(Error(message.error.message));
+        if (message.error) reject(Error(message.error.message + '\nRequest: ' + JSON.stringify({ method, params })));
         else resolve(message.result);
       }
     });
@@ -66,8 +72,14 @@ async function main() {
       });
     }
     async function evaluate(expression) {
-      const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-      if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+      let result;
+      try {
+        result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      } catch (error) {
+        throw Error('Expression failed: ' + expression + '\n' + error.stack);
+      }
+      if (result.exceptionDetails) throw Error((result.exceptionDetails.exception?.description || result.exceptionDetails.text) +
+        '\nExpression: ' + expression);
       return result.result.value;
     }
     async function capture(name) {
@@ -247,31 +259,28 @@ async function main() {
       field.value = '';
       field.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
-    await evaluate('document.querySelector(\'[data-teaching-kind="libraries"][data-teaching-index="1"]\').click()');
-    assert.equal(await evaluate('document.querySelectorAll("#teaching-dialog .teaching-procedures > li").length'), 6);
-    assert(await evaluate('Array.from(document.querySelectorAll("#teaching-dialog a")).some(link => link.href.includes("/l7/documentos/"))'));
-    await evaluate('document.querySelector("[data-close-teaching]").click()');
-    await evaluate('document.querySelector(\'[data-teaching-kind="teaching"][data-teaching-index="0"]\').click()');
-    assert.equal(await evaluate('document.querySelector("#teaching-dialog ol").children.length'), 18);
-    await evaluate('document.querySelector("#teaching-dialog [data-prepare-course]").click()');
+    assert.equal(await evaluate('document.querySelectorAll(".teaching-card").length'), 10);
+    await evaluate('document.querySelector(".teaching-card summary").click()');
+    assert.equal(await evaluate('document.querySelectorAll(".teaching-card details a").length'), 42);
+    assert.equal(await evaluate('document.querySelector(".teaching-card").querySelectorAll("details a").length'), 10);
+    assert.equal(await evaluate('document.querySelectorAll(".teaching-card .teaching-actions a").length'), 10);
+    assert.equal(await evaluate('document.querySelector(".teaching-card").querySelectorAll(".teaching-actions a").length'), 1);
+    await evaluate('location.hash = "#preparar"');
     await waitFor(() => evaluate('document.querySelector("#view-preparar")?.hidden === false'), 'asignación desde catálogo');
-    assert.equal(await evaluate('document.querySelector("#assign").elements.course.value'), 'lavadora-l6');
-    assert.equal(await evaluate('document.querySelector("#assignment-preview ol").children.length'), 18);
-    assert(await evaluate(`(() => {
-      const { type, shart } = document.querySelector('#assign').elements;
-      const label = document.getElementById('assignment-shart');
-      if (label.hidden || !shart.required || shart.disabled) return false;
-      shart.value = 'PRUEBA';
-      for (const profile of ['colaborador', 'contratista']) {
-        type.value = profile;
-        type.dispatchEvent(new Event('change', { bubbles: true }));
-        if (!label.hidden || getComputedStyle(label).display !== 'none' || shart.required || !shart.disabled || shart.value) return false;
-      }
-      return !new FormData(type.form).has('shart');
-    })()`));
+    await evaluate('document.querySelector("#assign").elements.namedItem("courses").options[0].selected = true');
+    await evaluate('document.querySelector("#assign").elements.namedItem("courses").dispatchEvent(new Event("change", { bubbles: true }))');
+    assert.equal(await evaluate('document.querySelector("#assign").elements.courses.selectedOptions[0].value'), 'lavadora-l6');
+    assert.equal(await evaluate('document.querySelector("#assignment-preview li").textContent.includes("10 PDF · 18 capítulos")'), true);
+    await evaluate('document.querySelector("#assign").elements.type.value = "colaborador"');
+    await evaluate('document.querySelector("#assign").elements.type.dispatchEvent(new Event("change", { bubbles: true }))');
+    assert(await evaluate('!document.getElementById("assignment-shart").hidden && document.querySelector("#assign").elements.shart.required'));
+    await evaluate('document.querySelector("#assign").elements.shart.value = "PRUEBA"');
+    await evaluate('document.querySelector("#assign").elements.type.value = "contratista"');
+    await evaluate('document.querySelector("#assign").elements.type.dispatchEvent(new Event("change", { bubbles: true }))');
+    assert(await evaluate('document.getElementById("assignment-shart").hidden && document.querySelector("#assign").elements.shart.disabled && !document.querySelector("#assign").elements.shart.value'));
     await evaluate('location.hash = "#cuentas"');
     await waitFor(() => evaluate('document.querySelector("#view-cuentas")?.hidden === false'), 'administradores');
-    assert(await evaluate('document.querySelector("#view-cuentas").textContent.includes("Contraseña pendiente")'));
+    assert(await evaluate('document.querySelector("#view-cuentas").textContent.includes("Sin contraseña configurada")'));
     await send('Page.navigate', { url: base + 'l6/' });
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 16'), 'biblioteca');
     await captureLibrary('pte-qa-llenadora.png');
@@ -407,6 +416,7 @@ async function main() {
     await waitFor(() => evaluate('document.querySelector("#view-preparar")?.hidden === false'), 'preparar enseñanza');
     await evaluate(`(() => {
       const form = document.querySelector('#assign');
+      form.elements.courses.options[0].selected = true;
       form.elements.type.value = 'contratista';
       form.elements.type.dispatchEvent(new Event('change', { bubbles: true }));
       form.elements.name.value = 'Contratista de prueba';
@@ -424,11 +434,9 @@ async function main() {
       form.requestSubmit();
     })()`);
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 10'), 'misma biblioteca con código');
-    assert(await evaluate('document.querySelector("#portal-navigation").hidden && !document.querySelector("#participant-controls").hidden && !document.querySelector("#portal-brand").hasAttribute("href")'));
+    assert(await evaluate('!document.querySelector("#portal-navigation").hidden && !document.querySelector("#portal-library").hidden && !document.querySelector("#participant-controls").hidden && !document.querySelector("#portal-brand").hasAttribute("href")'));
     assert(await evaluate('!document.querySelector("#start-exam")'));
-    assert.equal(await evaluate('document.querySelectorAll(".module-card-evaluation a").length'), 10);
-    await go('#evaluacion-modulo/GYE-ENV-LOT-209', '.module-assessment');
-    assert(await evaluate('!document.querySelector("[data-module-exam]")'));
+    assert.equal(await evaluate('document.querySelectorAll(".module-card-evaluation a").length'), 0);
     for (const document of washer.documents) {
       const chapters = washer.lessons.filter(item => item.code === document.code);
       for (const [index, chapter] of chapters.entries()) {
@@ -439,25 +447,18 @@ async function main() {
         await waitFor(() => evaluate('!document.querySelector(' + JSON.stringify(selector) + ')'), 'avance de capítulo ' + chapter.id);
       }
     }
-    await go('#evaluacion-modulo/GYE-ENV-LOT-209', '[data-module-exam]');
-    await evaluate('document.querySelector("[data-module-exam]").click()');
-    await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 4'), 'evaluación del módulo');
-    await evaluate(`(() => {
-      const form = document.querySelector('#exam');
-      for (const question of form.querySelectorAll('fieldset')) question.querySelector('input').checked = true;
-      form.requestSubmit();
-    })()`);
-    await waitFor(() => evaluate('!!document.querySelector(".score")'), 'nota de módulo');
-    await evaluate('document.querySelector("#return-course").click()');
-    await waitFor(() => evaluate('!!document.querySelector(".module-assessment table")'), 'historial del módulo');
     await go('#evaluacion', '#start-exam');
     await evaluate('document.querySelector("#start-exam").click()');
-    await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 18'), 'evaluación de Lavadora');
+    await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 8'), 'evaluación de Lavadora');
+    const washerBank = questionsForCourse(washer);
+    const expectedAnswers = washerBank.map(question => [question.code, question.prompt, question.options[0]]);
     await evaluate(`(() => {
       const form = document.querySelector('#exam');
-      const answers = ${JSON.stringify(washer.lessons.map(lesson => lesson.options[0]))};
+      const answers = ${JSON.stringify(expectedAnswers)};
       [...form.querySelectorAll('fieldset')].forEach((question, index) => {
-        const option = [...question.querySelectorAll('label')].find(label => label.textContent === answers[index]);
+        const code = question.dataset.code;
+        const answer = answers.find(([source, prompt]) => source === code && prompt === question.querySelector('legend').textContent.slice(3))?.[2];
+        const option = [...question.querySelectorAll('label')].find(label => label.textContent === answer);
         option.querySelector('input').checked = true;
       });
       form.requestSubmit();
@@ -466,7 +467,8 @@ async function main() {
     await send('Page.navigate', { url: base + 'administracion/#evaluaciones' });
     await waitFor(() => evaluate('document.querySelector("#view-evaluaciones")?.hidden === false'), 'evaluaciones centralizadas');
     assert(await evaluate('document.querySelector("#history").textContent.includes("Contratista de prueba")'));
-    assert(await evaluate('document.querySelector("#history").textContent.includes("Módulo:")'));
+    assert(await evaluate('!document.querySelector("#history").textContent.includes("Módulo:")'));
+    assert(await evaluate('document.querySelector("#history").textContent.includes("Lavadora de botellas · Validación L6")'));
     assert(await evaluate('document.querySelector("#history").textContent.includes("DEMO-L7")'));
     await evaluate('location.hash = "#resumen"');
     await waitFor(() => evaluate('document.querySelector("#view-resumen")?.hidden === false'), 'indicadores con resultados');
@@ -494,12 +496,13 @@ async function main() {
     await evaluate('document.querySelector(".example-banner a").click()');
     await waitFor(() => evaluate('document.querySelector("#view-participante")?.hidden === false'), 'vista del estudiante');
     assert(await evaluate('document.querySelector("#view-participante").textContent.includes("Uso seguro de la amoladora")'));
-    assert.equal(await evaluate('document.querySelectorAll("#view-participante > .scroll tbody tr").length'), 2);
+    assert(await evaluate('document.querySelector("#view-participante").textContent.includes("Evaluación del curso completo")'));
+    assert(await evaluate('!document.querySelector("#view-participante").textContent.includes("Evaluaciones por módulo")'));
     assert(await evaluate('document.querySelector(".example-score .score")?.textContent.includes("/100")'));
     await captureLibrary('pte-ejemplo-estudiante.png');
     await evaluate('location.hash = "#preparar"');
     await waitFor(() => evaluate('document.querySelector("#view-preparar")?.hidden === false'), 'asignación de ejemplo');
-    assert.equal(await evaluate('document.querySelector("#assign").elements.course.value'), 'herramientas-amoladora');
+    assert.equal(await evaluate('document.querySelector("#assign").elements.courses.selectedOptions[0].value'), 'herramientas-amoladora');
     await evaluate('document.querySelector("#assign").requestSubmit()');
     await waitFor(() => evaluate('document.querySelector("#code-output")?.textContent.includes("DEMO-1234")'), 'código ilustrativo');
     await evaluate('document.querySelector(\'.admin-top a[href="/administracion/#resumen"]\').click()');

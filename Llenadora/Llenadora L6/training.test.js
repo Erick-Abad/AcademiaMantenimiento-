@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
+const { questionsForCourse } = require('./training');
 const [course] = require('../../Lavadora/L6/curso');
 const [washerL1] = require('../../Lavadora/L1/curso');
 const [pasteurizer] = require('../../Pasteurizadora/L1/curso');
@@ -135,8 +136,9 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal(preview.teaching[0].lessons.length, 18);
   assert.equal(preview.teaching[0].documents.length, 10);
   assert(preview.teaching[0].lessons.every(lesson => lesson.answer));
-  assert.deepEqual(preview.teaching[0].moduleExams.map(module => module.code), course.documents.map(document => document.code));
-  assert(preview.teaching[0].moduleExams.every(module => module.questions.length >= 4));
+  assert.equal(preview.teaching[0].questionBank.length, 30);
+  assert.deepEqual(new Set(preview.teaching[0].questionBank.map(question => question.code)),
+    new Set(course.documents.map(document => document.code)));
   assert.deepEqual(preview.libraries.map(library => library.modules.length), [16, 6]);
   assert(preview.libraries[0].modules.some(module => module.href === '/l6/#manual/GYE-ENV-LOT-014'));
   assert.equal((await fetch(pdf, { method: 'HEAD', headers: admin })).headers.get('content-type'), 'application/pdf');
@@ -188,6 +190,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal(enrolled.lessons.length, 18);
   assert.deepEqual(enrolled.lessons, library.lessons);
   assert.equal(enrolled.documents.length, 10);
+  assert.deepEqual(enrolled.assessment, { questionCount: 30, bankComplete: true, ready: true, assigned: true });
   assert(!JSON.stringify(enrolled).includes(subject.cedula));
   const operator = await post('enter', { code: duplicate.code, cedula: subject.cedula }).then(res => res.json());
   assert.deepEqual(operator.lessons, library.lessons);
@@ -196,62 +199,56 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal((await post('exam', {}, authorized)).status, 409);
   assert.equal((await post('study', { id: 99 }, authorized)).status, 400);
   const moduleCode = 'GYE-ENV-LOT-209';
-  assert.equal(enrolled.moduleExams[moduleCode].questionCount, 4);
-  assert.equal(enrolled.moduleExams[moduleCode].ready, false);
-  assert.equal(enrolled.moduleExams[moduleCode].bankComplete, false);
+  assert.equal((await post('exam', { module: moduleCode }, authorized)).status, 400);
   assert.equal((await post('exam', { module: 'BUC-501037' }, authorized)).status, 400);
-  assert.equal((await post('exam', { module: moduleCode }, authorized)).status, 409);
   assert.equal((await post('study', { id: 6 }, authorized)).status, 200);
-  assert.equal((await post('exam', { module: moduleCode }, authorized)).status, 409);
   assert.equal((await post('exam', {}, authorized)).status, 409);
-  assert.equal((await post('exam', { module: 'GYE-ENV-SWI-093' }, authorized)).status, 409);
-  const unassignedModule = 'GYE-ENV-LOT-014';
-  assert.equal((await post('exam', { course: 'llenadora-l6', module: unassignedModule }, authorized)).status, 403);
+  assert.equal((await post('exam', { course: 'llenadora-l6' }, authorized)).status, 403);
   const addedCourses = await post('admin/add-courses', { id: assignment.id, courses: ['llenadora-l6'] }, admin);
   assert.equal(addedCourses.status, 200);
   assert.equal((await addedCourses.json()).courses.filter(item => item.id === 'llenadora-l6').length, 1);
   const extraCourse = await fetch(endpoint + 'course?curso=llenadora-l6', { headers: authorized }).then(res => res.json());
   assert.equal(extraCourse.courseId, 'llenadora-l6');
   assert.equal(extraCourse.assigned, true);
-  assert.equal(extraCourse.moduleExams[unassignedModule].questionCount, 30);
-  assert.equal(extraCourse.moduleExams[unassignedModule].bankComplete, true);
-  const extraLessons = extraCourse.lessons.filter(lesson => lesson.code === unassignedModule);
-  assert(extraLessons.length > 0);
-  for (const lesson of extraLessons) {
+  assert.deepEqual(extraCourse.assessment, { questionCount: 30, bankComplete: true, ready: true, assigned: true });
+  assert(extraCourse.documents.length > 1);
+  assert.deepEqual(new Set(preview.teaching.find(item => item.id === extraCourse.courseId).questionBank.map(question => question.code)),
+    new Set(extraCourse.documents.map(document => document.code)));
+  for (const lesson of extraCourse.lessons) {
     assert.equal((await post('study', { id: lesson.id, course: extraCourse.courseId }, authorized)).status, 200);
   }
-  const moduleExam = await post('exam', { course: extraCourse.courseId, module: unassignedModule }, authorized).then(res => res.json());
-  assert.equal(moduleExam.module, unassignedModule);
-  assert.equal(moduleExam.questions.length, 8);
-  assert.equal(new Set(moduleExam.questions.map(question => question.prompt)).size, 8);
+  const courseExam = await post('exam', { course: extraCourse.courseId }, authorized).then(res => res.json());
+  assert.equal(courseExam.questions.length, 8);
+  assert.equal(new Set(courseExam.questions.map(question => question.prompt)).size, 8);
   assert.deepEqual(
-    (await post('exam', { course: extraCourse.courseId, module: unassignedModule }, authorized).then(res => res.json())).questions,
-    moduleExam.questions
+    (await post('exam', { course: extraCourse.courseId }, authorized).then(res => res.json())).questions,
+    courseExam.questions
   );
-  const moduleKeys = preview.teaching.find(item => item.id === extraCourse.courseId).moduleExams
-    .find(module => module.code === unassignedModule).questions;
-  const moduleAnswers = moduleExam.questions.map(question => question.options.indexOf(moduleKeys.find(item => item.prompt === question.prompt).answer));
-  const moduleSubmission = {
-    course: extraCourse.courseId, module: unassignedModule, examId: moduleExam.id, answers: moduleAnswers
+  const courseQuestions = preview.teaching.find(item => item.id === extraCourse.courseId).questionBank;
+  const courseAnswers = courseExam.questions.map(question =>
+    question.options.indexOf(courseQuestions.find(item => item.prompt === question.prompt && item.code === question.code).answer));
+  const courseSubmission = {
+    course: extraCourse.courseId, examId: courseExam.id, answers: courseAnswers
   };
-  const moduleResult = await post('finish', moduleSubmission, authorized).then(res => res.json());
-  assert.deepEqual([moduleResult.score, moduleResult.passed], [100, true]);
-  assert.equal((await post('finish', moduleSubmission, authorized).then(res => res.json())).id, moduleExam.id);
-  const nextModuleExam = await post('exam', { course: extraCourse.courseId, module: unassignedModule }, authorized).then(res => res.json());
-  assert.equal(nextModuleExam.questions.length, 8);
-  assert.notEqual(nextModuleExam.id, moduleExam.id);
-  const afterModule = await fetch(endpoint + 'course?curso=llenadora-l6', { headers: authorized }).then(res => res.json());
-  assert.equal(afterModule.attempts.length, 0);
-  assert.equal(afterModule.moduleExams[unassignedModule].attempts.length, 1);
+  const courseResult = await post('finish', courseSubmission, authorized).then(res => res.json());
+  assert.deepEqual([courseResult.score, courseResult.passed, courseResult.answers.length], [100, true, 8]);
+  assert.equal((await post('finish', courseSubmission, authorized).then(res => res.json())).id, courseExam.id);
+  const nextCourseExam = await post('exam', { course: extraCourse.courseId }, authorized).then(res => res.json());
+  assert.equal(nextCourseExam.questions.length, 8);
+  assert.notEqual(nextCourseExam.id, courseExam.id);
+  const afterCourseExam = await fetch(endpoint + 'course?curso=llenadora-l6', { headers: authorized }).then(res => res.json());
+  assert.equal(afterCourseExam.attempts.length, 1);
   await Promise.all(course.lessons.map(async lesson => {
     assert.equal((await post('study', { id: lesson.id }, authorized)).status, 200);
   }));
   assert.equal((await post('study', { id: 6 }, authorized).then(res => res.json())).completed.length, 18);
   const exam = await post('exam', {}, authorized).then(res => res.json());
-  assert.equal(exam.questions.length, 18);
+  assert.equal(exam.questions.length, 8);
   assert.equal((await post('exam', {}, authorized).then(res => res.json())).id, exam.id);
   assert(exam.questions.every(question => !Object.hasOwn(question, 'expected')));
-  const correct = item => item.questions.map((question, i) => question.options.indexOf(course.lessons[i].options[0]));
+  const washerBank = preview.teaching.find(item => item.id === course.id).questionBank;
+  const correct = item => item.questions.map(question =>
+    question.options.indexOf(washerBank.find(answer => answer.prompt === question.prompt && answer.code === question.code).answer));
   const wrong = correct(exam).map(option => (option + 1) % 4);
   const fail = await post('finish', { examId: exam.id, answers: wrong }, authorized).then(res => res.json());
   assert.deepEqual([fail.score, fail.passed], [0, false]);
@@ -263,8 +260,8 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const dashboard = await fetch(endpoint + 'admin', { headers: admin }).then(res => res.json());
   assert.deepEqual(dashboard.assignments.filter(item => [collaboratorId, duplicate.id].includes(item.id)).map(item => [item.type, item.shart]),
     [['colaborador', 'FAKE-123'], ['colaborador', 'NO-APLICA']]);
-  assert.deepEqual(dashboard.assignments.find(item => item.id === assignment.id).attempts.map(item => item.score), [0, 100]);
-  assert.equal(dashboard.assignments.find(item => item.id === assignment.id).moduleAttempts[0].score, 100);
+  assert.deepEqual(dashboard.assignments.find(item => item.id === assignment.id).attempts.map(item => item.score), [0, 100, 100]);
+  assert.equal(dashboard.assignments.find(item => item.id === assignment.id).moduleAttempts.length, 0);
   for (const prefix of ['', '/l7']) {
     const sample = await fetch(base + prefix + '/api/v3/attempts', {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...admin },
@@ -307,18 +304,16 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const pasteurizerLogin = await post('enter', { code: newAssignment.code, cedula: subject.cedula });
   assert.equal(pasteurizerLogin.status, 200);
   const pasteurizerSession = { Cookie: pasteurizerLogin.headers.get('set-cookie').split(';')[0] };
-  assert.deepEqual((await pasteurizerLogin.json()).lessons, pasteurizerLibrary.lessons);
+  const pasteurizerCourse = await pasteurizerLogin.json();
+  assert.deepEqual(pasteurizerCourse.lessons, pasteurizerLibrary.lessons);
+  assert.deepEqual(pasteurizerCourse.assessment, { questionCount: 7, bankComplete: false, ready: false, assigned: true });
   assert.equal((await fetch(pasteurizerPdf, { headers: pasteurizerSession })).status, 200);
   assert.equal((await fetch(pasteurizerPdf, { headers: admin }).then(res => res.text())), 'Original ficticio de Pasteurizadora');
   assert.equal((await post('exam', {}, pasteurizerSession)).status, 409);
   for (const lesson of pasteurizerLibrary.lessons) {
     assert.equal((await post('study', { id: lesson.id }, pasteurizerSession)).status, 200);
   }
-  const pasteurizerExam = await post('exam', {}, pasteurizerSession).then(res => res.json());
-  assert.equal(pasteurizerExam.questions.length, 7);
-  const answers = pasteurizerExam.questions.map((question, index) => question.options.indexOf(pasteurizer.lessons[index].options[0]));
-  const pasteurizerResult = await post('finish', { examId: pasteurizerExam.id, answers }, pasteurizerSession).then(res => res.json());
-  assert.equal(pasteurizerResult.score, 100);
+  assert.equal((await post('exam', {}, pasteurizerSession)).status, 409);
   const updated = await fetch(endpoint + 'admin', { headers: admin }).then(res => res.json());
   assert.equal(updated.assignments.find(item => item.id === newAssignment.id).scope, 'Pasteurizadora L1');
   assert(updated.catalog.some(item => item.id === washerL1.id && item.lessons === 8));
@@ -338,7 +333,9 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   }
   const lineOneExam = await post('exam', {}, lineOneSession).then(res => res.json());
   assert.equal(lineOneExam.questions.length, 8);
-  const lineOneAnswers = lineOneExam.questions.map((question, index) => question.options.indexOf(washerL1.lessons[index].options[0]));
+  const lineOneBank = questionsForCourse(washerL1);
+  const lineOneAnswers = lineOneExam.questions.map(question => question.options.indexOf(
+    lineOneBank.find(answer => answer.code === question.code && answer.prompt === question.prompt).options[0]));
   const lineOneResult = await post('finish', { examId: lineOneExam.id, answers: lineOneAnswers }, lineOneSession).then(res => res.json());
   assert.equal(lineOneResult.passed, true);
   assert.equal((await fetch(base + '/capacitacion/documentos/GYE-ENV-SWI-1014.pdf', { headers: lineOneSession })).status, 404);
@@ -370,7 +367,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
     assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: toolsSession })).status, 200);
     assert.equal((await post('study', { id: lesson.id }, toolsSession)).status, 200);
   }
-  assert.equal((await post('exam', {}, toolsSession).then(res => res.json())).questions.length, 7);
+  assert.equal((await post('exam', {}, toolsSession)).status, 409);
 
   const electricalLibrary = await readLibrary('?ruta=%2Fherramientas%2Felectricas%2F');
   assert.equal(electricalLibrary.documents[0].origin, 'Bucaramanga');
@@ -392,7 +389,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
     assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: electricalSession })).status, 200);
     assert.equal((await post('study', { id: lesson.id }, electricalSession)).status, 200);
   }
-  assert.equal((await post('exam', {}, electricalSession).then(res => res.json())).questions.length, 10);
+  assert.equal((await post('exam', {}, electricalSession).then(res => res.json())).questions.length, 8);
 
   const grinderLibrary = await readLibrary('?ruta=%2Fherramientas%2Famoladora%2F');
   assert.deepEqual(grinderLibrary.documents.map(document => document.origin), ['Tuxtepec', 'Dante Robino']);
@@ -430,7 +427,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
     assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: millSession })).status, 200);
     assert.equal((await post('study', { id: lesson.id }, millSession)).status, 200);
   }
-  assert.equal((await post('exam', {}, millSession).then(res => res.json())).questions.length, 7);
+  assert.equal((await post('exam', {}, millSession)).status, 409);
 
   const weldingLibrary = await readLibrary('?ruta=%2Fherramientas%2Fsoldadura%2F');
   assert.deepEqual(weldingLibrary.documents.map(document => document.origin), ['Cebadas y Maltas', 'Barranquilla']);
@@ -445,7 +442,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
     assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: weldingSession })).status, 200);
     assert.equal((await post('study', { id: lesson.id }, weldingSession)).status, 200);
   }
-  assert.equal((await post('exam', {}, weldingSession).then(res => res.json())).questions.length, 9);
+  assert.equal((await post('exam', {}, weldingSession).then(res => res.json())).questions.length, 8);
   const weldingDirectory = path.join(process.env.PRIVATE_DOCUMENTS_DIR, 'Herramientas', 'Soldadura', 'documentos');
   await fs.mkdir(weldingDirectory, { recursive: true });
   for (const { code } of weldingLibrary.documents) {
