@@ -119,6 +119,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal(collaborator.status, 201);
   const collaboratorId = (await collaborator.json()).id;
   assert.equal((await post('enter', { code: assignment.code, cedula: '9999999102' })).status, 401);
+  assert.equal((await post('enter', { code: 'DEAD-BEEF-DEAD-BEEF', cedula: subject.cedula })).status, 401);
   const login = await post('enter', { code: assignment.code, cedula: subject.cedula });
   assert.equal(login.status, 200);
   const setCookie = login.headers.get('set-cookie');

@@ -28,6 +28,7 @@ const sessionSeconds = 12 * 60 * 60;
 const profiles = new Set(['operario', 'colaborador', 'contratista']);
 const courseById = new Map(courses.map(course => [course.id, course]));
 const fresh = () => ({ assignments: [] });
+const dummyIdentitySalt = randomBytes(16).toString('hex');
 const catalog = courses.map(({ id, title, scope, lessons, documents }) => ({
   id, title, scope, lessons: lessons.length, documents: documents.length
 }));
@@ -200,8 +201,8 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
     const hash = codeHash(code);
     const limitKey = checkLoginLimit(request, hash);
     const assignment = (await store.read()).assignments.find(row => row.codeHash === hash);
+    const candidate = await derive(input.cedula.trim(), assignment?.salt || dummyIdentitySalt, 32);
     if (!assignment) fail(401, 'El código o la cédula no coinciden.');
-    const candidate = await derive(input.cedula.trim(), assignment.salt, 32);
     if (!timingSafeEqual(candidate, Buffer.from(assignment.identityHash, 'hex'))) fail(401, 'El código o la cédula no coinciden.');
     const token = randomBytes(32).toString('hex');
     const result = await store.update(state => {

@@ -88,8 +88,8 @@ function enterPage() {
   document.title = 'Acceso del participante | ' + siteName;
   show('<section class="entry-card access-form">' + accessHeader('/capacitacion/') + '<h1>Acceso del participante</h1>' +
     '<p class="training-intro">Ingresa el código asignado y tu cédula.</p>' +
-    '<form id="enter"><label>Código de acceso<input name="code" maxlength="19" autocomplete="off" required></label>' +
-    '<label>Cédula<input name="cedula" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" type="password" required></label>' +
+    '<form id="enter"><label>Código de acceso<input name="code" maxlength="19" autocomplete="one-time-code" spellcheck="false" required></label>' +
+    '<label>Cédula<input name="cedula" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" type="password" autocomplete="off" required></label>' +
     '<p class="feedback training-error" role="status"></p><button class="primary">Validar e ingresar</button></form></section>');
 }
 
@@ -277,7 +277,7 @@ async function adminLogin(message = '') {
     '<h1>Acceso de administrador</h1>' +
     '<form id="admin-login"><label>Administrador<select name="account" autocomplete="username" required><option value="">Selecciona tu cuenta</option>' +
     accounts.map(account => '<option value="' + safe(account.id) + '">' + safe(account.name) + '</option>').join('') +
-    '</select></label><label>Contraseña<input name="password" type="password" maxlength="256" autocomplete="current-password" required></label>' +
+    '</select></label><label>Contraseña<input name="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label>' +
     '<p role="status" class="feedback training-error">' + safe(message) +
     '</p><button class="primary">Iniciar sesión</button></form></section>');
 }
@@ -714,6 +714,14 @@ app.addEventListener('submit', async event => {
     } else if (!adminPage && !libraryPage && form.id !== 'enter' && error.status === 401) enterPage();
     else {
       feedback(form, error.message);
+      if (form.id === 'enter') {
+        form.elements.cedula.value = '';
+        form.elements.cedula.focus();
+      }
+      if (form.id === 'admin-login') {
+        form.elements.password.value = '';
+        form.elements.password.focus();
+      }
       if (form.id === 'delete-assignment') form.elements.password.focus();
     }
   } finally {

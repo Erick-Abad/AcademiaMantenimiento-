@@ -142,7 +142,8 @@ function validateResult(input) {
 function sendJson(response, statusCode, value) {
   response.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
   });
   response.end(JSON.stringify(value));
 }
