@@ -624,8 +624,9 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       if (!course.lessons.every(lesson => courseState.completed.includes(lesson.id))) {
         fail(409, 'Completa todos los capítulos del curso antes de rendir la evaluación.');
       }
+      const bankVersion = course.bankVersion ?? courseBankVersion;
       if (courseState.draft &&
-          (courseState.draft.bankVersion !== courseBankVersion ||
+          (courseState.draft.bankVersion !== bankVersion ||
            !Array.isArray(courseState.draft.questionIndexes) || courseState.draft.questionIndexes.length !== courseExamSize ||
            new Set(courseState.draft.questionIndexes).size !== courseExamSize ||
            courseState.draft.questionIndexes.some(index => !Number.isInteger(index) || index < 0 || index >= questions.length) ||
@@ -641,7 +642,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
         const questionIndexes = [...safety, ...procedure];
         courseState.draft = {
           id: randomUUID(), startedAt: date(),
-          questionIndexes, bankVersion: courseBankVersion,
+          questionIndexes, bankVersion,
           orders: questionIndexes.map(index => shuffledIndices(questions[index].options.length))
         };
       }

@@ -1,9 +1,12 @@
+const lototo = require('./lototo');
+
 const source = {
   code: 'GYE-ENV-SWI-1013',
   title: 'Inspección integral interna y externa del pasteurizador túnel',
   filename: 'GYE-ENV-SWI-1013.pdf',
   machine: 'Barry Wehmiller',
   category: 'Inspección',
+  origin: 'Guayaquil',
   revision: '004',
   objective: 'Reconocer las condiciones de seguridad y los puntos de inspección del pasteurizador túnel de Línea 1.',
   lines: [1],
@@ -136,11 +139,12 @@ module.exports = [{
   description: 'Inspección integral del pasteurizador túnel Barry Wehmiller de Línea 1.',
   notice: 'Para intervenir el equipo, verifica el procedimiento vigente, el permiso de trabajo y la cartilla LOTOTO con el personal autorizado.',
   passingScore: 70,
-  documents: [source],
-  lessons: chapters.map(({ page, figurePage, figure, title, objective, points, practice, feedback, exam }, index) => ({
+  bankVersion: 4,
+  documents: [source, lototo.source],
+  lessons: [...chapters.map(({ page, figurePage, figure, title, objective, points, practice, feedback, exam }, index) => ({
     id: index + 1, code: source.code, page, title, study: objective,
     activity: { objective, points, prompt: practice[0], options: practice.slice(1), feedback },
     picture: { code: source.code, page: figurePage, description: figure },
     prompt: exam[0], options: exam.slice(1)
-  }))
+  })), ...lototo.lessons]
 }];

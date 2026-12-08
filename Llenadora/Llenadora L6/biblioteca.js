@@ -17,16 +17,15 @@ globalThis.AcademiaBiblioteca = (() => {
       '<option value="' + esc(Array.isArray(item) ? item[0] : item) + '">' + esc(Array.isArray(item) ? item[1] : item) + '</option>').join('') + '</select></label>';
   }
 
-  function page({ manuals, title, description, example, extra = '', beforeList = '', safetyHref, listTitle = 'Biblioteca de procedimientos' }) {
+  function page({ manuals, title, description, example, extra = '', listTitle = 'Biblioteca de procedimientos' }) {
     const distinct = key => [...new Set(manuals.map(manual => manual[key] || 'Por confirmar'))].sort();
     const chapters = manuals.reduce((sum, manual) => sum + manual.chapters.length, 0);
     return '<section class="hero"><div><span class="eyebrow">SOPORTE DE APRENDIZAJE TÉCNICO DE ENVASADO</span><h1>' + esc(title) + '</h1>' +
-      '<p>' + esc(description) + '</p>' + (safetyHref ? btn('Revisar Seguridad', safetyHref, 'primary') :
-        '<a class="btn primary" href="#library-filters" data-library-focus>Buscar un procedimiento</a>') + '</div>' +
+      '<p>' + esc(description) + '</p><a class="btn primary" href="#library-filters" data-library-focus>Buscar un procedimiento</a></div>' +
       '<aside class="hero-summary"><strong>' + manuals.length + '</strong><span>' +
       (manuals.length === 1 ? 'procedimiento' : 'procedimientos') + ' de estudio</span><strong>' +
       chapters + '</strong><span>' + (chapters === 1 ? 'capítulo' : 'capítulos') + '</span></aside></section>' +
-      beforeList + '<section class="panel"><h2>' + esc(listTitle) + '</h2><form class="filters" id="library-filters"><label class="search">' +
+      '<section class="panel"><h2>' + esc(listTitle) + '</h2><form class="filters" id="library-filters"><label class="search">' +
       'Buscar por nombre, máquina o código<input type="search" name="search" placeholder="' + esc('Ej. ' + example) + '"></label>' +
       filterSelect('line', 'Línea en la fuente', [...new Set(manuals.flatMap(manual => manual.lines))].sort((a, b) => a - b)
         .map(line => [line, 'Línea ' + line]).concat(manuals.some(manual => !manual.lines.length) ? [['?', 'Sin línea indicada']] : [])) +
@@ -50,23 +49,25 @@ globalThis.AcademiaBiblioteca = (() => {
       root.querySelector('#library-count').textContent = countLabel(found.length, 'procedimientos');
       root.querySelector('#library-cards').innerHTML = found.length ? found.map(manual => {
         const done = completed(manual);
+        const href = manualLink(manual.code);
+        const title = manual.action ? esc(manual.title) : '<a href="' + href + '">' + esc(manual.title) + '</a>';
         return '<article class="manual-card"><div class="card-top">' + badge(manual.category) + '<span>' + esc(lineText(manual)) +
-          '</span></div><h2><a href="' + manualLink(manual.code) + '">' + esc(manual.title) + '</a></h2><p class="code">' + esc(manual.code) +
+          '</span></div><h2>' + title + '</h2><p class="code">' + esc(manual.code) +
           ' · Rev. ' + esc(manual.revision || 'por confirmar') + '</p>' +
           (manual.courseTitle ? '<p class="muted">' + esc(manual.courseTitle) + '</p>' : '') +
           '<p>' + esc(manual.objective) + '</p><div class="card-progress"><small>' +
           (done === null ? countLabel(manual.chapters.length, 'capítulos') : done + '/' + manual.chapters.length + ' capítulos estudiados') +
-          ' · ' + esc(countLabel(manual.itemCount ?? manual.questions.length, itemLabel)) + '</small>' +
+          (manual.action ? '' : ' · ' + esc(countLabel(manual.itemCount ?? manual.questions.length, itemLabel))) + '</small>' +
           (done === null ? '' : bar(done, manual.chapters.length, 'Capítulos estudiados')) +
-          '</div><a class="text-link" href="' + manualLink(manual.code) + '">' +
-          (manual.safetyPending ? 'Revisar Seguridad' : 'Abrir procedimiento') + ' <span aria-hidden="true">→</span></a>' +
+          '</div>' + (manual.action ? btn(manual.action, href, 'primary') :
+            '<a class="text-link" href="' + href + '">Abrir procedimiento <span aria-hidden="true">→</span></a>') +
           (manual.evaluation ? '<div class="module-card-evaluation">' + btn('Evaluación del módulo', manual.evaluation.href) +
             '<small>' + esc(manual.evaluation.state) + '</small></div>' : '') + '</article>';
       }).join('') : '<p class="empty">No hay coincidencias con esos filtros.</p>';
     }
     form.addEventListener('input', refresh);
     form.addEventListener('submit', event => event.preventDefault());
-    root.querySelector('[data-library-focus]')?.addEventListener('click', event => {
+    root.querySelector('[data-library-focus]').addEventListener('click', event => {
       event.preventDefault();
       form.elements.search.focus();
     });

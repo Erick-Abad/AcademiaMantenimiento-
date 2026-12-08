@@ -362,10 +362,13 @@ test('admin assigns a complete course, learner enters, completes it and submits 
 
   const pasteurizerLibrary = await readLibrary('?' + new URLSearchParams({ ruta: pasteurizer.libraryPath }));
   assert.equal(pasteurizerLibrary.libraryTitle, 'PTE Pasteurizadora L1');
-  assert.equal(pasteurizerLibrary.lessons.length, 7);
+  assert.equal(pasteurizerLibrary.lessons.length, 10);
+  assert.deepEqual(pasteurizerLibrary.safety.first.slice(0, 3), [8, 9, 10]);
+  assert.equal(pasteurizerLibrary.documents.find(item => item.code === 'BOY-500581').origin, 'Cervecería de Boyacá');
+  assert(preview.teaching.find(item => item.id === pasteurizer.id).questionBank.filter(item => item.code === 'BOY-500581' && item.safety).length >= 3);
   assert(!Object.hasOwn(pasteurizerLibrary.documents[0], 'filename'));
   assert.equal((await fetch(base + pasteurizer.libraryPath, { headers: admin })).status, 200);
-  for (const lesson of pasteurizerLibrary.lessons) {
+  for (const lesson of pasteurizerLibrary.lessons.filter(item => item.picture)) {
     assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: admin })).headers.get('content-type'), 'image/jpeg');
   }
   const pasteurizerSource = pasteurizer.documents[0];
@@ -373,6 +376,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const pasteurizerDocuments = path.join(process.env.PRIVATE_DOCUMENTS_DIR, pasteurizer.directory, 'documentos');
   await fs.mkdir(pasteurizerDocuments, { recursive: true });
   await fs.writeFile(path.join(pasteurizerDocuments, pasteurizerSource.filename), 'Original ficticio de Pasteurizadora');
+  await fs.writeFile(path.join(pasteurizerDocuments, 'BOY-500581.pdf'), 'Original ficticio de LOTOTO');
   const newAssignment = await post('admin/assign', { ...subject, course: pasteurizer.id }, admin).then(res => res.json());
   const pasteurizerLogin = await post('enter', { code: newAssignment.code, cedula: subject.cedula });
   assert.equal(pasteurizerLogin.status, 200);
@@ -380,6 +384,9 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const pasteurizerCourse = await pasteurizerLogin.json();
   assert(pasteurizerCourse.assessment.ready);
   assert.equal((await fetch(pasteurizerPdf, { headers: pasteurizerSession })).status, 401);
+  const lototoPdf = base + '/capacitacion/documentos/BOY-500581.pdf';
+  assert.equal((await fetch(lototoPdf, { headers: pasteurizerSession })).status, 401);
+  assert.equal((await fetch(lototoPdf, { headers: admin }).then(res => res.text())), 'Original ficticio de LOTOTO');
   assert.equal((await fetch(pasteurizerPdf, { headers: admin }).then(res => res.text())), 'Original ficticio de Pasteurizadora');
   assert.equal((await post('exam', {}, pasteurizerSession)).status, 409);
   await completeWithSafety(pasteurizerLibrary, pasteurizerSession, pasteurizer.id);
