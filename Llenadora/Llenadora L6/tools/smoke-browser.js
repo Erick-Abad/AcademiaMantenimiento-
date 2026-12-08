@@ -127,6 +127,17 @@ async function main() {
     assert.equal(await evaluate('document.querySelector(".access-options [aria-current]").pathname'), '/administracion/');
     assert(await evaluate('!document.querySelector(\'main a[href="/bibliotecas/"]\') && getComputedStyle(document.querySelector(".site-header nav")).display === "none"'));
     assert(await evaluate('document.documentElement.scrollWidth <= innerWidth && document.querySelector("#admin-login button").getBoundingClientRect().bottom <= innerHeight'));
+    await send('Page.navigate', { url: base + 'bibliotecas/' });
+    await waitFor(() => evaluate('location.pathname === "/capacitacion/" && !!document.querySelector("#enter")'), 'biblioteca protegida');
+    await send('Page.navigate', { url: base + 'administracion/' });
+    await waitFor(() => evaluate('!!document.querySelector("#admin-login")'), 'inicio de sesión para consultar bibliotecas');
+    await evaluate(`(() => {
+      const form = document.querySelector('#admin-login');
+      form.elements.account.value = 'erick';
+      form.elements.password.value = ${JSON.stringify(process.env.ADMIN_ERICK_PASSWORD)};
+      form.requestSubmit();
+    })()`);
+    await waitFor(() => evaluate('document.querySelector("#view-resumen")?.hidden === false'), 'sesión del administrador');
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await send('Page.navigate', { url: base + '#bibliotecas' });
     await waitFor(() => evaluate('location.pathname === "/bibliotecas/" && !!document.querySelector(\'main a[href="/herramientas/"]\')'), 'Herramientas en Bibliotecas de estudio');
@@ -217,13 +228,6 @@ async function main() {
     assert(await evaluate('document.querySelector("#training-image").open'));
     await evaluate('document.querySelector("#training-image").close()');
     await send('Page.navigate', { url: base + 'administracion/' });
-    await waitFor(() => evaluate('!!document.querySelector("#admin-login")'), 'inicio de sesión');
-    await evaluate(`(() => {
-      const form = document.querySelector('#admin-login');
-      form.elements.account.value = 'erick';
-      form.elements.password.value = ${JSON.stringify(process.env.ADMIN_ERICK_PASSWORD)};
-      form.requestSubmit();
-    })()`);
     await waitFor(() => evaluate('document.querySelector("#view-resumen")?.hidden === false'), 'resumen administrativo');
     assert.equal(await evaluate('document.querySelectorAll(".dashboard-metric").length'), 4);
     assert.equal(await evaluate('document.querySelectorAll(".activity-chart li").length'), 7);
@@ -420,6 +424,7 @@ async function main() {
       form.requestSubmit();
     })()`);
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 10'), 'misma biblioteca con código');
+    assert(await evaluate('document.querySelector("#portal-navigation").hidden && !document.querySelector("#participant-controls").hidden && !document.querySelector("#portal-brand").hasAttribute("href")'));
     assert(await evaluate('!document.querySelector("#start-exam")'));
     assert.equal(await evaluate('document.querySelectorAll(".module-card-evaluation a").length'), 10);
     await go('#evaluacion-modulo/GYE-ENV-LOT-209', '.module-assessment');
@@ -500,6 +505,26 @@ async function main() {
     await evaluate('document.querySelector(\'.admin-top a[href="/administracion/#resumen"]\').click()');
     await waitFor(() => evaluate('!location.search && document.querySelector("#view-resumen")?.hidden === false'), 'volver al tablero real');
     assert.equal(await evaluate('document.querySelector(".status-ring strong").textContent'), actualCount);
+    await evaluate('location.hash = "#asignaciones"');
+    await waitFor(() => evaluate('document.querySelector("#view-asignaciones")?.hidden === false'), 'acciones de asignación');
+    await evaluate('document.querySelector(".assignment-actions summary").click()');
+    assert(await evaluate('document.querySelector(".assignment-actions[open] [data-code]").textContent.includes("Generar nuevo código")'));
+    await evaluate('document.querySelector(".assignment-actions[open] [data-delete-assignment]").click()');
+    assert(await evaluate('document.querySelector("#delete-assignment-dialog").open'));
+    await evaluate(`(() => {
+      const form = document.getElementById('delete-assignment');
+      form.elements.password.value = 'clave-de-prueba-incorrecta';
+      form.requestSubmit();
+    })()`);
+    await waitFor(() => evaluate('document.querySelector("#delete-assignment [role=status]")?.textContent.includes("incorrecta")'), 'confirmación de contraseña');
+    assert(await evaluate('document.querySelector("#assignments").textContent.includes("Contratista de prueba")'));
+    await evaluate(`(() => {
+      const form = document.getElementById('delete-assignment');
+      form.elements.password.value = ${JSON.stringify(process.env.ADMIN_ERICK_PASSWORD)};
+      form.requestSubmit();
+    })()`);
+    await waitFor(() => evaluate('document.getElementById("assignment-status").textContent === "Asignación eliminada."'), 'confirmación de eliminación');
+    assert(await evaluate('!document.querySelector("#assignments").textContent.includes("Contratista de prueba")'));
     await evaluate('document.getElementById("admin-logout").click()');
     await waitFor(() => evaluate('!!document.querySelector("#admin-login")'), 'cierre de sesión');
     assert(await evaluate('!document.querySelector("#history")'));

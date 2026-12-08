@@ -73,14 +73,14 @@ test('V3 records every attempt, keeps legacy results, and serves original source
   const profile = { cn: ' demo ', name: 'Colaborador de prueba' };
   const code = catalog[0].code;
   const post = (route, input, line = '') => fetch(base + line + '/api/v3/' + route, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input)
+    method: 'POST', headers: { ...admin, 'Content-Type': 'application/json' }, body: JSON.stringify(input)
   });
   assert.equal((await fetch(base + '/api/v3/admin')).status, 401);
   assert.equal((await fetch(base + '/api/results')).status, 401);
   assert.equal((await fetch(base + '/data/results.json')).status, 403);
   const readAdmin = () => fetch(base + '/api/v3/admin', { headers: admin }).then(response => response.json());
   assert.deepEqual((await readAdmin()).legacy, [legacy]);
-  const last = () => fetch(base + '/api/v3/last?' + new URLSearchParams({ cn: 'DEMO', code })).then(res => res.json());
+  const last = () => fetch(base + '/api/v3/last?' + new URLSearchParams({ cn: 'DEMO', code }), { headers: admin }).then(res => res.json());
   assert.deepEqual((await last()).ids, legacy.ids);
   assert.equal((await post('profile', profile)).status, 200);
   for (const _ of [1, 2]) assert.equal((await post('progress', { ...profile, code, chapter: 1 })).status, 200);
@@ -103,10 +103,10 @@ test('V3 records every attempt, keeps legacy results, and serves original source
   assert.deepEqual(snapshot.attempts.map(attempt => attempt.score), [70, 0]);
   assert.deepEqual(snapshot.legacy, [legacy]);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(temp, 'learning-v3.json'), 'utf8')).attempts, snapshot.attempts);
-  assert.match(await fetch(base + '/l7/').then(response => response.text()), /data-line="L7"/);
+  assert.equal((await fetch(base + '/l7/', { redirect: 'manual' })).status, 303);
   assert.equal((await fetch(base + '/l7/api/v3/admin')).status, 401);
   assert.equal((await post('progress', { ...profile, code: 'GYE-ENV-SOP-054', chapter: 1 }, '/l7')).status, 400);
-  const l7Baseline = await fetch(base + '/l7/api/v3/last?' + new URLSearchParams({ cn: 'DEMO', code })).then(response => response.json());
+  const l7Baseline = await fetch(base + '/l7/api/v3/last?' + new URLSearchParams({ cn: 'DEMO', code }), { headers: admin }).then(response => response.json());
   assert.deepEqual(l7Baseline.ids, []);
   assert.equal((await post('attempts', { ...input, name: 'Colaborador de L7' }, '/l7')).status, 200);
   const l7Admin = await fetch(base + '/l7/api/v3/admin', { headers: admin }).then(response => response.json());
@@ -119,6 +119,7 @@ test('V3 records every attempt, keeps legacy results, and serves original source
     body: JSON.stringify({ account: 'erick', password: process.env.ADMIN_ERICK_PASSWORD })
   });
   const signedIn = { Cookie: login.headers.get('set-cookie').split(';')[0] };
+  assert.match(await fetch(base + '/l7/', { headers: signedIn }).then(response => response.text()), /data-line="L7"/);
   const documents = ['/' + catalog[2].pdf, '/assets/' + catalog[2].pdf, '/l6/' + catalog[2].pdf, '/l7/' + l7Catalog[0].pdf];
   const scans = ['/assets/pagina-1.png', '/assets/jog-1.png', '/l7/' + l7Catalog[0].pages[0].preview];
   for (const [line, files] of [
@@ -143,9 +144,10 @@ test('V3 records every attempt, keeps legacy results, and serves original source
     assert.equal((await fetch(base + scan, { method: 'HEAD', headers: signedIn })).status, 200, scan);
   }
   for (const prefix of ['/l6/', '/l7/']) {
-    const sources = await fetch(base + prefix + 'content/sources.js').then(res => res.text());
+    assert.equal((await fetch(base + prefix + 'content/sources.js')).status, 401);
+    const sources = await fetch(base + prefix + 'content/sources.js', { headers: signedIn }).then(res => res.text());
     assert.doesNotMatch(sources, /"(?:text|preview|links|pdf|filename)":/);
   }
   const artwork = new Set(catalog.flatMap(manual => manual.pages.flatMap(page => [...page.figures, ...page.thumbnails || []])));
-  for (const file of artwork) assert.equal((await fetch(base + '/' + file, { method: 'HEAD' })).status, 200, file);
+  for (const file of artwork) assert.equal((await fetch(base + '/' + file, { method: 'HEAD', headers: signedIn })).status, 200, file);
 });

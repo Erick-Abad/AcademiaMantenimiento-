@@ -12,8 +12,8 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">▥</span><span id="washer-brand">Soporte de Aprendizaje Técnico de Envasado</span></a>
-    <nav aria-label="Navegación principal">
+    <a class="brand" id="portal-brand" href="/"><span class="brand-mark" aria-hidden="true">▥</span><span id="washer-brand">Soporte de Aprendizaje Técnico de Envasado</span></a>
+    <nav id="portal-navigation" aria-label="Navegación principal">
       <details class="equipment-menu" id="washer-menu" hidden>
         <summary>Bibliotecas <span aria-hidden="true"></span></summary>
         <ul>
@@ -30,6 +30,10 @@
       <a href="/capacitacion/">Acceso del participante</a>
       <a href="/administracion/">Administración</a>
     </nav>
+    <div id="participant-controls" hidden>
+      <span id="participant-session-status" role="status"></span>
+      <button type="button" id="leave">Cerrar sesión</button>
+    </div>
   </header>
   <main id="app" tabindex="-1"></main>
   <dialog id="training-image" aria-label="Figura ampliada">

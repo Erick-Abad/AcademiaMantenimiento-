@@ -33,11 +33,33 @@ function createAdminAuth(dataDirectory) {
   }
 
   async function current(request) {
+    const active = await currentAccount(request);
+    return active ? { id: active.person.id, name: active.person.name } : null;
+  }
+
+  async function currentAccount(request) {
     const state = await store.read();
     const entry = lookup(request, state);
     if (!entry) return null;
-    const password = await configured(entry.person, state);
-    return password?.hash === entry.session.passwordHash ? { id: entry.person.id, name: entry.person.name } : null;
+    const record = await configured(entry.person, state);
+    return record?.hash === entry.session.passwordHash ? { person: entry.person, record } : null;
+  }
+
+  async function matchesPassword(value, record) {
+    const password = typeof value === 'string' && value.length <= 256 ? value : '';
+    const candidate = await derive(password, record?.salt || dummySalt, 32);
+    return Boolean(record && timingSafeEqual(candidate, Buffer.from(record.hash, 'hex')));
+  }
+
+  async function confirmPassword(request, password) {
+    const account = await currentAccount(request);
+    if (!account) throw Object.assign(new Error('Inicia sesión en Administración.'), { statusCode: 401 });
+    if (!track(request)) throw Object.assign(new Error('Demasiados intentos. Inténtalo en unos minutos.'), { statusCode: 429 });
+    if (!await matchesPassword(password, account.record)) {
+      throw Object.assign(new Error('La contraseña del administrador activo es incorrecta.'), { statusCode: 403 });
+    }
+    if (!await current(request)) throw Object.assign(new Error('La sesión administrativa ya no está activa.'), { statusCode: 401 });
+    limits.delete(request.socket.remoteAddress);
   }
 
   function cookie(response, token, duration) {
@@ -91,10 +113,8 @@ function createAdminAuth(dataDirectory) {
     if (!track(request)) return sendJson(response, 429, { error: 'Demasiados intentos. Inténtalo en unos minutos.' });
     const input = await readJsonBody(request);
     const person = people.find(item => item.id === input?.account);
-    const password = typeof input?.password === 'string' && input.password.length <= 256 ? input.password : '';
     const record = person && await configured(person, await store.read());
-    const candidate = await derive(password, record?.salt || dummySalt, 32);
-    if (!record || !timingSafeEqual(candidate, Buffer.from(record.hash, 'hex'))) {
+    if (!await matchesPassword(input?.password, record)) {
       return sendJson(response, 401, { error: 'La cuenta o la contraseña son incorrectas.' });
     }
     const token = randomBytes(32).toString('hex');
@@ -123,7 +143,7 @@ function createAdminAuth(dataDirectory) {
     });
   }
 
-  return { api, current, provision };
+  return { api, current, confirmPassword, provision };
 }
 
 module.exports = { createAdminAuth };

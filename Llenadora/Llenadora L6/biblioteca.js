@@ -17,7 +17,7 @@ globalThis.AcademiaBiblioteca = (() => {
       '<option value="' + esc(Array.isArray(item) ? item[0] : item) + '">' + esc(Array.isArray(item) ? item[1] : item) + '</option>').join('') + '</select></label>';
   }
 
-  function page({ manuals, title, description, example, extra = '' }) {
+  function page({ manuals, title, description, example, extra = '', listTitle = 'Biblioteca de procedimientos' }) {
     const distinct = key => [...new Set(manuals.map(manual => manual[key] || 'Por confirmar'))].sort();
     const chapters = manuals.reduce((sum, manual) => sum + manual.chapters.length, 0);
     return '<section class="hero"><div><span class="eyebrow">SOPORTE DE APRENDIZAJE TÉCNICO DE ENVASADO</span><h1>' + esc(title) + '</h1>' +
@@ -25,7 +25,7 @@ globalThis.AcademiaBiblioteca = (() => {
       '<aside class="hero-summary"><strong>' + manuals.length + '</strong><span>' +
       (manuals.length === 1 ? 'procedimiento' : 'procedimientos') + ' de estudio</span><strong>' +
       chapters + '</strong><span>' + (chapters === 1 ? 'capítulo' : 'capítulos') + '</span></aside></section>' +
-      '<section class="panel"><h2>Biblioteca de procedimientos</h2><form class="filters" id="library-filters"><label class="search">' +
+      '<section class="panel"><h2>' + esc(listTitle) + '</h2><form class="filters" id="library-filters"><label class="search">' +
       'Buscar por nombre, máquina o código<input type="search" name="search" placeholder="' + esc('Ej. ' + example) + '"></label>' +
       filterSelect('line', 'Línea en la fuente', [...new Set(manuals.flatMap(manual => manual.lines))].sort((a, b) => a - b)
         .map(line => [line, 'Línea ' + line]).concat(manuals.some(manual => !manual.lines.length) ? [['?', 'Sin línea indicada']] : [])) +
@@ -72,13 +72,13 @@ globalThis.AcademiaBiblioteca = (() => {
   }
 
   function moduleHeader(manual, nextHref, nextLabel) {
-    return '<div class="breadcrumb"><a href="#biblioteca">Biblioteca</a><span> / </span>' + esc(manual.code) +
+    return '<div class="breadcrumb"><a href="#biblioteca">' + esc(manual.listLabel || 'Biblioteca') + '</a><span> / </span>' + esc(manual.code) +
       '</div><section class="hero compact"><div><span class="eyebrow">' + esc(lineText(manual)) + ' · ' + esc(manual.category) +
       '</span><h1>' + esc(manual.title) + '</h1><p>' + esc(manual.objective) + '</p>' + btn(nextLabel, nextHref, 'primary') + '</div></section>';
   }
 
   function chapterHeader(manual, chapter, index, studied) {
-    return '<div class="breadcrumb"><a href="#biblioteca">Biblioteca</a> / <a href="' + manualLink(manual.code) + '">' +
+    return '<div class="breadcrumb"><a href="#biblioteca">' + esc(manual.listLabel || 'Biblioteca') + '</a> / <a href="' + manualLink(manual.code) + '">' +
       esc(manual.code) + '</a></div><section class="panel"><div class="row"><span class="eyebrow">CAPÍTULO ' + index + ' DE ' +
       manual.chapters.length + '</span>' + (studied ? badge('Estudiado') : '') + '</div><h1>' + esc(chapter.title) + '</h1>';
   }

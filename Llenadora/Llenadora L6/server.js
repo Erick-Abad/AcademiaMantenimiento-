@@ -166,8 +166,12 @@ async function handleRequest(request, response) {
       response.writeHead(405, { Allow: 'GET, HEAD' });
       return response.end();
     }
+    if ((url.pathname === '/bibliotecas/' || libraryRoutes.has(url.pathname)) && !await adminAuth.current(request)) {
+      response.writeHead(303, { Location: '/capacitacion/', 'Cache-Control': 'no-store' });
+      return response.end();
+    }
     const file = publicPage ? path.join(projectRoot, publicPage) : path.join(trainingRoot, 'index.html');
-    return serveFile(request, response, file);
+    return serveFile(request, response, file, 'private, no-store');
   }
   if (url.pathname.startsWith('/capacitacion/')) {
     if (!['GET', 'HEAD'].includes(request.method)) {
@@ -180,8 +184,12 @@ async function handleRequest(request, response) {
     const file = requested || 'index.html';
     const resource = /^recursos\/(?:(?<course>[a-z0-9-]+)\/)?(?<lesson>[1-9]\d*)\.jpg$/.exec(requested);
     if (resource) {
-      const file = resourcePath(resource.groups.course ?? 'lavadora-l6', Number(resource.groups.lesson));
-      if (file) return serveFile(request, response, path.join(projectRoot, file));
+      const course = resource.groups.course ?? 'lavadora-l6';
+      const file = resourcePath(course, Number(resource.groups.lesson));
+      if (file) {
+        if (!await training.mayStudy(request, course)) return sendJson(response, 403, { error: 'Este recurso no pertenece a tu curso.' });
+        return serveFile(request, response, path.join(projectRoot, file), 'private, no-store');
+      }
     }
     if (['index.html', 'portal.js', 'portal.css'].includes(file)) return serveFile(request, response, path.join(trainingRoot, file));
     return sendJson(response, 404, { error: 'Página de capacitación no encontrada.' });
@@ -189,18 +197,20 @@ async function handleRequest(request, response) {
   const isL7 = url.pathname.startsWith('/l7/');
   if (isL7 || url.pathname.startsWith('/l6/')) url.pathname = url.pathname.slice('/l6'.length);
 
-  if (url.pathname.startsWith('/api/v3/')) {
+  const legacyLearning = url.pathname.startsWith('/api/v3/');
+  const legacyResults = !isL7 && url.pathname === '/api/results';
+  if ((legacyLearning || legacyResults) && !await authorizeAdmin(request)) {
+    return sendJson(response, 401, { error: 'Inicia sesión en Administración.' });
+  }
+  if (legacyLearning) {
     return (isL7 ? handleL7Learning : handleLearning).handleLearning(request, response, url);
   }
-  if (!isL7 && url.pathname === '/api/results' && !await authorizeAdmin(request)) {
-    return sendJson(response, 401, { error: 'El historial anterior requiere acceso administrativo.' });
-  }
-  if (!isL7 && url.pathname === '/api/results' && request.method === 'GET') {
+  if (legacyResults && request.method === 'GET') {
     sendJson(response, 200, await readRecords());
     return;
   }
 
-  if (!isL7 && url.pathname === '/api/results' && request.method === 'POST') {
+  if (legacyResults && request.method === 'POST') {
     const input = await readJsonBody(request);
     const validationError = validateResult(input);
     if (validationError) {
@@ -261,11 +271,19 @@ async function handleRequest(request, response) {
     if (!await adminAuth.current(request)) return sendJson(response, 401, { error: 'Inicia sesión en Administración para consultar el documento.' });
     return serveFile(request, response, path.join(privateDocuments, path.relative(projectRoot, filePath)), 'private, no-store');
   }
+  const sharedFile = ['styles.css', 'biblioteca.js', 'assets/soporte.png'].includes(webPath);
+  if (!sharedFile && !await adminAuth.current(request)) {
+    if (webPath === 'index.html') {
+      response.writeHead(303, { Location: '/capacitacion/', 'Cache-Control': 'no-store' });
+      return response.end();
+    }
+    return sendJson(response, 401, { error: 'Inicia sesión en Administración para consultar las bibliotecas.' });
+  }
   if (webPath === 'content/sources.js') {
     const js = isL7 ? l7StudySources : l6StudySources;
     response.writeHead(200, {
       'Content-Type': mimeTypes['.js'], 'Content-Length': Buffer.byteLength(js),
-      'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache'
+      'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store'
     });
     return response.end(request.method === 'HEAD' ? undefined : js);
   }
@@ -276,7 +294,7 @@ async function handleRequest(request, response) {
       const html = template.replace('data-line="L6"', 'data-line="L7"');
       response.writeHead(200, {
         'Content-Type': mimeTypes['.html'], 'Content-Length': Buffer.byteLength(html),
-        'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache'
+        'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store'
       });
       return response.end(request.method === 'HEAD' ? undefined : html);
     }
@@ -284,7 +302,7 @@ async function handleRequest(request, response) {
     if (error.code !== 'ENOENT') throw error;
     return sendJson(response, 404, { error: 'No encontrado.' });
   }
-  return serveFile(request, response, filePath);
+  return serveFile(request, response, filePath, sharedFile ? 'no-cache' : 'private, no-store');
 }
 
 async function serveFile(request, response, filePath, cacheControl = 'no-cache') {
@@ -328,6 +346,7 @@ const handleL7Learning = createLearningHandler(path.join(dataDirectory, 'l7'), {
 });
 const training = createTraining(dataDirectory, {
   readJsonBody, sendJson, authorizeAdmin: request => adminAuth.current(request),
+  confirmPassword: adminAuth.confirmPassword,
   privateDocuments,
   libraries: [
     { title: 'Llenadora L6', route: '/l6/', catalog },

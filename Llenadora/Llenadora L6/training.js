@@ -146,7 +146,7 @@ function visibleExam(draft, questions, module) {
   };
 }
 
-function createTraining(directory, { readJsonBody, sendJson, readHistory, authorizeAdmin, privateDocuments, libraries }) {
+function createTraining(directory, { readJsonBody, sendJson, readHistory, authorizeAdmin, confirmPassword, privateDocuments, libraries }) {
   const store = createJsonStore(directory, 'capacitaciones.json', fresh);
   const failures = new Map();
 
@@ -260,6 +260,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       return sendJson(response, 200, courseView(mustHaveAssignment(request, await store.read())));
     }
     if (method === 'GET' && route === 'biblioteca') {
+      if (!await authorizeAdmin(request)) fail(401, 'Inicia sesión en Administración para consultar las bibliotecas.');
       const library = libraryRoutes.get(libraryPath ?? '/lavadora/l6/');
       if (!library) fail(404, 'Biblioteca no encontrada.');
       const views = library.map(studyView);
@@ -274,7 +275,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
         lessons: views.flatMap(view => view.lessons)
       });
     }
-    if (method !== 'POST' || !['admin/assign', 'admin/code', 'enter', 'leave', 'study', 'exam', 'finish'].includes(route)) {
+    if (method !== 'POST' || !['admin/assign', 'admin/code', 'admin/delete', 'enter', 'leave', 'study', 'exam', 'finish'].includes(route)) {
       fail(404, 'Ruta de capacitación no encontrada.');
     }
     if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] || '')) fail(415, 'Se requiere una solicitud JSON.');
@@ -282,6 +283,15 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
     if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400, 'Datos de solicitud inválidos.');
     if (route === 'enter') return sendJson(response, 200, await enter(request, response, input));
     if (route === 'admin/assign') return sendJson(response, 201, await createAssignment(input));
+    if (route === 'admin/delete') {
+      await confirmPassword(request, input.password);
+      await store.update(state => {
+        const index = state.assignments.findIndex(item => item.id === input.id);
+        if (index < 0) fail(404, 'Asignación no encontrada.');
+        state.assignments.splice(index, 1);
+      });
+      return sendJson(response, 200, { ok: true });
+    }
     if (route === 'admin/code') {
       const result = await store.update(state => {
         const current = state.assignments.find(row => row.id === input.id);
@@ -340,7 +350,11 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
     fail(404, 'Documento no disponible.');
   }
 
-  return { api, documentPath };
+  async function mayStudy(request, course) {
+    return Boolean(await authorizeAdmin(request)) || sessionAssignment(request, await store.read())?.course === course;
+  }
+
+  return { api, documentPath, mayStudy };
 }
 
 function resourcePath(courseId, lessonId) {

@@ -78,6 +78,13 @@ function accessHeader(current) {
 }
 
 function enterPage() {
+  studyCourse = null;
+  activeExam = null;
+  document.getElementById('washer-brand').textContent = siteName;
+  document.getElementById('portal-brand').setAttribute('href', '/');
+  document.getElementById('portal-navigation').hidden = false;
+  document.getElementById('washer-menu').hidden = true;
+  document.getElementById('participant-controls').hidden = true;
   document.title = 'Acceso del participante | ' + siteName;
   show('<section class="entry-card access-form">' + accessHeader('/capacitacion/') + '<h1>Acceso del participante</h1>' +
     '<p class="training-intro">Ingresa el código asignado y tu cédula.</p>' +
@@ -106,8 +113,8 @@ function lessonBody(lesson) {
 
 function evaluationPanel(course, example = false) {
   const complete = course.completed.length === course.lessons.length;
-  return '<section class="panel" id="course-evaluation"><div class="row"><h2>Evaluación del curso completo</h2>' +
-    (example ? '' : '<button type="button" id="leave">Cerrar sesión</button>') + '</div><p>' + safe(course.name) + ' · ' + typeLabel(course.type) + '</p>' +
+  return '<section class="panel" id="course-evaluation"><h2>Evaluación del curso completo</h2><p>' +
+    safe(course.name) + ' · ' + typeLabel(course.type) + '</p>' +
     '<p>' + course.completed.length + ' de ' + course.lessons.length + ' capítulos estudiados. Una pregunta por competencia. Puntaje mínimo de ' +
     course.passingScore + '/100.</p>' +
     (example ? '' : complete ? '<button id="start-exam" class="primary">Realizar evaluación</button>' :
@@ -124,7 +131,7 @@ function evaluationAttempts(attempts) {
 function moduleEvaluation(manual, completed, passingScore) {
   const studyCount = manual.chapters.filter(chapter => completed.includes(chapter.id)).length;
   const ready = studyCount === manual.chapters.length;
-  return '<div class="breadcrumb"><a href="#biblioteca">Biblioteca</a> / <a href="' + libraryView.manualLink(manual.code) +
+  return '<div class="breadcrumb"><a href="#biblioteca">Mi curso</a> / <a href="' + libraryView.manualLink(manual.code) +
     '">Módulo</a> / Evaluación</div><section class="panel module-assessment"><span class="eyebrow">EVALUACIÓN DEL MÓDULO</span><h1>' +
     safe(manual.title) + '</h1><p>' + manual.assessment.questionCount + ' preguntas · Aprobación ' + passingScore + '/100</p>' +
     libraryView.bar(studyCount, manual.chapters.length, 'Capítulos estudiados del módulo') +
@@ -171,7 +178,7 @@ function renderStudy() {
     const assessment = course.moduleExams?.[document.code];
     const state = assessment?.attempts.some(attempt => attempt.passed) ? 'Aprobado' :
       completed && chapters.every(chapter => completed.includes(chapter.id)) ? 'Disponible' : 'Pendiente de estudio';
-    return { ...document, chapters, itemCount: chapters.length, assessment,
+    return { ...document, chapters, itemCount: chapters.length, assessment, listLabel: completed ? 'Mi curso' : 'Biblioteca',
       evaluation: assessment ? { href: moduleEvaluationLink(document.code), state } : undefined };
   });
   const [section, code, chapter] = location.hash.slice(1).split('/');
@@ -182,12 +189,13 @@ function renderStudy() {
     return chapterPage(manual, index, completed);
   }
   if (section === 'evaluacion' && completed) {
-    return show('<div class="breadcrumb"><a href="#biblioteca">Biblioteca</a> / Evaluación</div>' + evaluationPanel(course));
+    return show('<div class="breadcrumb"><a href="#biblioteca">Mi curso</a> / Evaluación</div>' + evaluationPanel(course));
   }
   if (section === 'evaluacion-modulo' && manual?.assessment) return show(moduleEvaluation(manual, completed, course.passingScore));
   if (section === 'trazabilidad') {
     const list = manual ? [manual] : modules;
-    return show('<section class="panel"><h1>Matriz de trazabilidad</h1><p><a href="#biblioteca">Volver a la biblioteca</a></p>' +
+    return show('<section class="panel"><h1>Matriz de trazabilidad</h1><p><a href="#biblioteca">' +
+      (completed ? 'Volver a mi curso' : 'Volver a la biblioteca') + '</a></p>' +
       table(['Código', 'Página de la fuente', 'Capítulo', 'Figura'], list.flatMap(entry => entry.chapters.map((item, position) =>
         '<tr><td>' + safe(entry.code) + '</td><td>' + item.page + '</td><td><a href="' + chapterLink(entry.code, position + 1) + '">' +
         safe(item.title) + '</a></td><td>' + safe(item.picture.code) + ', p. ' + item.picture.page + '</td></tr>'))) + '</section>');
@@ -197,18 +205,23 @@ function renderStudy() {
     libraryView.btn('Acceso con código', '/capacitacion/') + '</section>';
   show(libraryView.page({
     manuals: modules, title: course.libraryTitle, example: course.documents[0].code,
-    description: course.description, extra: '<p class="notice">' + safe(course.notice) + '</p>' + extra
+    description: course.description, listTitle: completed ? 'Módulos de mi curso' : undefined,
+    extra: '<p class="notice">' + safe(course.notice) + '</p>' + extra
   }));
   libraryView.populate(app, modules, manual => completed ? manual.chapters.filter(item => completed.includes(item.id)).length : null, 'retos');
 }
 
 function renderCourse(course) {
   studyCourse = course;
+  const assigned = Array.isArray(course.completed);
   document.title = course.libraryTitle + ' | ' + siteName;
   const brand = document.getElementById('washer-brand');
   brand.textContent = course.libraryTitle;
+  document.getElementById('portal-navigation').hidden = assigned;
+  document.getElementById('participant-controls').hidden = !assigned;
+  if (assigned) document.getElementById('portal-brand').removeAttribute('href');
   const equipmentMenu = document.getElementById('washer-menu');
-  equipmentMenu.hidden = false;
+  equipmentMenu.hidden = assigned;
   for (const link of equipmentMenu.querySelectorAll('a')) {
     if (course.libraryPath.startsWith(link.pathname)) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -303,7 +316,7 @@ function renderAdmin(data) {
     (exampleMode ? 'Simular asignación' : 'Asignar y generar código') + '</button>' +
     '</form><div id="code-output"></div></section>' +
     '<section class="panel admin-view" id="view-asignaciones"><h2>Asignaciones</h2><label>Filtrar por perfil<select id="profile-filter"><option value="">Todos</option>' +
-    profileOptions + '</select></label><p class="feedback" role="status"></p><div id="assignments"></div><div id="replacement-code"></div></section>' +
+    profileOptions + '</select></label><p class="feedback" id="assignment-status" role="status"></p><div id="assignments"></div><div id="replacement-code"></div></section>' +
     '<section class="panel admin-view" id="view-evaluaciones"><h2>Evaluaciones registradas</h2>' +
     (exampleMode ? '' : '<p><a href="/l6/#admin">Detalle Llenadora L6</a> · <a href="/l7/#admin">Detalle Llenadora L7</a></p>') +
     '<div class="training-data"><label>Filtrar por sección<select id="history-filter"><option value="">Todas</option>' +
@@ -313,7 +326,19 @@ function renderAdmin(data) {
     table(['Nombre', 'Estado'], (exampleMode ? data.accounts : adminSession.accounts).map(account => row([account.name,
       account.active ? 'Activa' : 'Contraseña pendiente']))) + '</section>' +
     (exampleMode ? studentExample(data.student) : '') +
-    '<dialog id="teaching-dialog" aria-labelledby="teaching-dialog-title"><div id="teaching-details"></div></dialog>');
+    '<dialog id="teaching-dialog" aria-labelledby="teaching-dialog-title"><div id="teaching-details"></div></dialog>' +
+    (exampleMode ? '' : '<dialog id="delete-assignment-dialog" aria-labelledby="delete-assignment-title"><form id="delete-assignment">' +
+      '<h2 id="delete-assignment-title">Eliminar asignación</h2><p id="delete-assignment-target"></p>' +
+      '<p>Se eliminarán el código, el avance y las evaluaciones de esta asignación.</p>' +
+      '<label>Contraseña de ' + safe(adminSession.person.name) +
+      '<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>' +
+      '<p class="feedback training-error" role="status"></p><div class="actions">' +
+      '<button class="danger" type="submit">Eliminar asignación</button><button type="button" data-cancel-delete>Cancelar</button></div></form></dialog>'));
+  const deleteDialog = document.getElementById('delete-assignment-dialog');
+  deleteDialog?.addEventListener('cancel', event => {
+    if (deleteDialog.querySelector('button[type="submit"]').disabled) event.preventDefault();
+  });
+  deleteDialog?.addEventListener('close', () => deleteDialog.querySelector('form').reset());
   renderDashboard();
   showTables();
   const form = document.getElementById('assign');
@@ -515,14 +540,17 @@ function showTables() {
   const scope = document.getElementById('history-filter').value;
   const search = document.getElementById('history-search').value.trim().toLowerCase();
   const assignments = adminData.assignments.filter(item => !selectedProfile || item.type === selectedProfile);
-  document.getElementById('assignments').innerHTML = table(['Participante', 'Perfil', 'Cédula', 'SHART', 'Curso', 'Avance', 'Estado', 'Acceso'],
+  document.getElementById('assignments').innerHTML = table(['Participante', 'Perfil', 'Cédula', 'SHART', 'Curso', 'Avance', 'Estado', 'Acciones'],
     assignments.map(item => {
       const state = assignmentState(item);
       return row([
         item.name, typeLabel(item.type), '••••' + item.identityTail, item.shart, item.course, item.completed + '/' + item.total,
         state.singular || state.label
-      ]).replace('</tr>', '<td><button type="button" data-code="' + safe(item.id) + '">' +
-        (exampleMode ? 'Ver código de muestra' : 'Generar nuevo código') + '</button></td></tr>');
+      ]).replace('</tr>', '<td><details class="assignment-actions" name="assignment-actions"><summary class="btn" aria-label="Opciones para ' +
+        safe(item.name) + '">Opciones</summary><div><button type="button" data-code="' + safe(item.id) + '">' +
+        (exampleMode ? 'Ver código de muestra' : 'Generar nuevo código') + '</button>' +
+        (exampleMode ? '' : '<button type="button" data-delete-assignment="' + safe(item.id) + '">Eliminar</button>') +
+        '</div></details></td></tr>');
     }));
   const history = evaluationHistory().filter(item => (!scope || item.scope === scope) &&
     [item.name, item.identifier, item.title].some(value => String(value ?? '').toLowerCase().includes(search)))
@@ -561,14 +589,27 @@ function showCode(result, target = 'code-output') {
   output.querySelector('input').focus();
 }
 
+function confirmAssignmentDeletion(id) {
+  const assignment = adminData.assignments.find(item => item.id === id);
+  if (!assignment) return;
+  const dialog = document.getElementById('delete-assignment-dialog');
+  const form = dialog.querySelector('form');
+  form.dataset.assignmentId = assignment.id;
+  form.reset();
+  feedback(form, '');
+  document.getElementById('delete-assignment-target').textContent = assignment.name + ' · ' + assignment.course;
+  dialog.showModal();
+  form.elements.password.focus();
+}
+
 async function route() {
-  if (!adminPage && location.hash === '#administracion') return location.replace('/administracion/');
+  if (libraryPage && location.hash === '#administracion') return location.replace('/administracion/');
   try {
     if (adminPage) {
       if (adminData && app.querySelector('.admin-navigation')) return selectAdminView();
       adminSession = await authRequest('sesion');
       renderAdmin(await request(exampleMode ? 'admin/ejemplo' : 'admin'));
-    } else if (studyCourse) {
+    } else if (libraryPage && studyCourse) {
       renderStudy();
     } else {
       renderCourse(await request(libraryPage ? 'biblioteca?ruta=' + encodeURIComponent(location.pathname) : 'course'));
@@ -587,6 +628,22 @@ async function route() {
   }
 }
 
+document.getElementById('leave').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const status = document.getElementById('participant-session-status');
+  button.disabled = true;
+  status.textContent = '';
+  try {
+    await request('leave', {});
+    history.replaceState(null, '', '/capacitacion/');
+    enterPage();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 app.addEventListener('change', event => {
   if (event.target.id === 'profile-filter' || event.target.id === 'history-filter') showTables();
   if (event.target.id === 'dashboard-scope') renderDashboard();
@@ -600,8 +657,9 @@ app.addEventListener('input', event => {
 });
 
 app.addEventListener('submit', async event => {
-  event.preventDefault();
   const form = event.target;
+  if (form.method === 'dialog') return;
+  event.preventDefault();
   const data = Object.fromEntries(new FormData(form));
   const button = form.querySelector('button');
   if (button.disabled) return;
@@ -623,6 +681,22 @@ app.addEventListener('submit', async event => {
       renderDashboard();
       showTables();
     }
+    if (form.id === 'delete-assignment' && !exampleMode) {
+      const cancel = form.querySelector('[data-cancel-delete]');
+      cancel.disabled = true;
+      try {
+        await request('admin/delete', { id: form.dataset.assignmentId, password: data.password });
+      } finally {
+        form.elements.password.value = '';
+        cancel.disabled = false;
+      }
+      form.closest('dialog').close();
+      adminData.assignments = adminData.assignments.filter(item => item.id !== form.dataset.assignmentId);
+      renderDashboard();
+      showTables();
+      document.getElementById('replacement-code').replaceChildren();
+      document.getElementById('assignment-status').textContent = 'Asignación eliminada.';
+    }
     if (form.dataset.study) {
       const id = Number(form.dataset.study);
       renderCourse(await request('study', { id }));
@@ -637,13 +711,20 @@ app.addEventListener('submit', async event => {
     if (adminPage && error.status === 401 && form.id !== 'admin-login') {
       adminData = null;
       await route();
-    } else feedback(form, error.message);
+    } else if (!adminPage && !libraryPage && form.id !== 'enter' && error.status === 401) enterPage();
+    else {
+      feedback(form, error.message);
+      if (form.id === 'delete-assignment') form.elements.password.focus();
+    }
   } finally {
     button.disabled = false;
   }
 });
 
 app.addEventListener('click', async event => {
+  const deletion = event.target.closest('[data-delete-assignment]');
+  if (deletion && !exampleMode) return confirmAssignmentDeletion(deletion.dataset.deleteAssignment);
+  if (event.target.closest('[data-cancel-delete]')) return document.getElementById('delete-assignment-dialog').close();
   const teaching = event.target.closest('[data-teaching-kind]');
   if (teaching) return openTeaching(teaching);
   if (event.target.closest('[data-close-teaching]')) {
@@ -678,20 +759,10 @@ app.addEventListener('click', async event => {
     return;
   }
   const button = event.target.closest('button');
-  if (!button || !['leave', 'return-course', 'start-exam', 'admin-logout'].includes(button.id) &&
+  if (!button || !['return-course', 'start-exam', 'admin-logout'].includes(button.id) &&
       !button.matches('[data-copy-code], [data-code], [data-module-exam]')) return;
   button.disabled = true;
   try {
-    if (button.id === 'leave') {
-      await request('leave', {});
-      studyCourse = null;
-      activeExam = null;
-      document.getElementById('washer-brand').textContent = siteName;
-      document.getElementById('washer-menu').hidden = true;
-      for (const link of document.querySelectorAll('[data-washer-nav]')) link.href = '/bibliotecas/';
-      history.replaceState(null, '', '/capacitacion/');
-      enterPage();
-    }
     if (button.id === 'admin-logout') {
       await authRequest('salir', {});
       adminData = null;
@@ -716,6 +787,7 @@ app.addEventListener('click', async event => {
     }
     if (button.dataset.code) {
       const result = exampleMode ? undefined : await request('admin/code', { id: button.dataset.code });
+      button.closest('details')?.removeAttribute('open');
       showCode(result, 'replacement-code');
     }
   } catch (error) {
@@ -723,6 +795,7 @@ app.addEventListener('click', async event => {
       adminData = null;
       return route();
     }
+    if (!adminPage && !libraryPage && error.status === 401) return enterPage();
     const message = button.closest('.panel')?.querySelector('[role="status"]') ||
       app.querySelector('#course-status, [role="status"]');
     if (message) message.textContent = error.message;

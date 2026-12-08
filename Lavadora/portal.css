@@ -21,6 +21,9 @@
 .access-form form > button { width: 100%; min-height: 48px; }
 body:has(.access-form) .site-header,
 body:has(.access-form) .site-header nav { display: none; }
+#portal-navigation[hidden], #participant-controls[hidden] { display: none; }
+#participant-controls { display: flex; align-items: center; gap: .55rem; }
+#participant-session-status:empty { display: none; }
 .training-item { padding: .75rem 0; border-bottom: 1px solid var(--border); }
 .training-item summary { display: list-item; }
 .training-item p { max-width: 80ch; }
@@ -177,6 +180,20 @@ body:has(.access-form) .site-header nav { display: none; }
 .assignment-form .training-data { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .assignment-form label[hidden] { display: none; }
 .assignment-form .feedback:empty { min-height: 0; margin: .85rem 0 0; }
+#assignment-status:empty { min-height: 0; margin: 0; }
+.assignment-actions { padding: 0; }
+.assignment-actions summary { min-height: 38px; padding-inline: .6rem; list-style: none; }
+.assignment-actions summary::-webkit-details-marker { display: none; }
+.assignment-actions summary::after { content: '▾'; margin-inline-start: .45rem; }
+.assignment-actions[open] summary::after { content: '▴'; }
+.assignment-actions > div { display: grid; gap: .25rem; min-width: 10.5rem; }
+.assignment-actions button { justify-content: flex-start; min-height: 39px; text-align: left; }
+.assignment-actions [data-delete-assignment] { background: #fff3f0; color: #9b2f25; border-color: #efccc5; }
+.assignment-actions [data-delete-assignment]:hover { background: #f8ded8; }
+#delete-assignment-dialog { width: min(92vw, 32rem); padding: clamp(1rem, 4vw, 1.5rem); }
+#delete-assignment-target { color: var(--ink); font-weight: 700; }
+#delete-assignment .danger { background: #a3342a; border-color: #a3342a; color: white; }
+#delete-assignment .danger:hover { background: #822820; }
 .course-block { margin-top: 1.25rem; }
 .training-lesson {
   display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.3rem; align-items: start;
