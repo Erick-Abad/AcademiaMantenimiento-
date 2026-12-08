@@ -1,4 +1,4 @@
-const { createHash, randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
+const { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
 const { createJsonStore } = require('./learning');
 
@@ -17,18 +17,23 @@ function createAdminAuth(dataDirectory) {
   const environments = new Map();
 
   function configured(person, state) {
-    if (process.env[person.variable]) {
+    if (person.variable && process.env[person.variable]) {
       if (!environments.has(person.id)) environments.set(person.id, passwordRecord(process.env[person.variable]));
       return environments.get(person.id);
     }
     return state.accounts[person.id] || null;
   }
 
+  function personForId(id, state) {
+    return people.find(person => person.id === id) || state.users?.find(person => person.id === id) || null;
+  }
+
   function lookup(request, state) {
     const token = (request.headers.cookie || '').match(/(?:^|;\s*)pte_admin=([a-f0-9]{64})(?:;|$)/)?.[1];
     if (!token) return null;
     const session = state.sessions.find(item => item.hash === digest(token) && item.expires > Date.now());
-    const person = session && people.find(item => item.id === session.person);
+    const person = session && personForId(session.person, state);
+    if (person?.managed && person.active === false) return null;
     return person && { session, person };
   }
 
@@ -91,14 +96,15 @@ function createAdminAuth(dataDirectory) {
   async function api(request, response, route, { sendJson, readJsonBody }) {
     const method = request.method;
     if (route === 'cuentas' && method === 'GET') {
-      return sendJson(response, 200, people.map(({ id, name }) => ({ id, name })));
+      return sendJson(response, 200, (await accounts()).filter(account => account.active)
+        .map(({ id, name }) => ({ id, name })));
     }
     if (route === 'sesion' && method === 'GET') {
       const person = await current(request);
       if (!person) return sendJson(response, 401, { error: 'Inicia sesión en Administración.' });
       return sendJson(response, 200, { person, accounts: await accounts() });
     }
-    if (method !== 'POST' || !['entrar', 'salir'].includes(route)) {
+    if (method !== 'POST' || !['entrar', 'salir', 'cuentas/crear', 'cuentas/estado'].includes(route)) {
       return sendJson(response, 404, { error: 'Ruta administrativa no encontrada.' });
     }
     if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] || '')) {
@@ -110,10 +116,19 @@ function createAdminAuth(dataDirectory) {
       cookie(response, '', 0);
       return sendJson(response, 200, { ok: true });
     }
+    if (route === 'cuentas/crear' || route === 'cuentas/estado') {
+      if (!await current(request)) return sendJson(response, 401, { error: 'Inicia sesión en Administración.' });
+      const input = await readJsonBody(request);
+      if (route === 'cuentas/crear') {
+        return sendJson(response, 201, await createAccount(input));
+      }
+      return sendJson(response, 200, await setAccountActive(request, input));
+    }
     if (!track(request)) return sendJson(response, 429, { error: 'Demasiados intentos. Inténtalo en unos minutos.' });
     const input = await readJsonBody(request);
-    const person = people.find(item => item.id === input?.account);
-    const record = person && await configured(person, await store.read());
+    const state = await store.read();
+    const person = personForId(input?.account, state);
+    const record = person && person.active !== false && await configured(person, state);
     if (!await matchesPassword(input?.password, record)) {
       return sendJson(response, 401, { error: 'La cuenta o la contraseña son incorrectas.' });
     }
@@ -129,9 +144,68 @@ function createAdminAuth(dataDirectory) {
 
   async function accounts() {
     const state = await store.read();
-    return Promise.all(people.map(async person => ({
-      name: person.name, active: Boolean(await configured(person, state))
-    })));
+    return Promise.all([
+      ...people.map(async person => ({
+        id: person.id, username: person.id, name: person.name, managed: false,
+        active: Boolean(await configured(person, state))
+      })),
+      ...(state.users || []).map(async person => ({
+        id: person.id, username: person.username, name: person.name, managed: true,
+        active: person.active !== false && Boolean(await configured(person, state))
+      }))
+    ]);
+  }
+
+  async function createAccount(input) {
+    const name = typeof input?.name === 'string' ? input.name.trim() : '';
+    const username = typeof input?.username === 'string' ? input.username.trim().toLowerCase() : '';
+    if (name.length < 2 || name.length > 100 || !/^[a-z0-9._-]{3,30}$/.test(username)) {
+      throw Object.assign(new Error('Ingresa un nombre y un usuario válido (3–30 caracteres: letras, números, punto, guion o guion bajo).'), { statusCode: 400 });
+    }
+    if (typeof input?.password !== 'string' || input.password.length < 12 || input.password.length > 256) {
+      throw Object.assign(new Error('La contraseña debe tener entre 12 y 256 caracteres.'), { statusCode: 400 });
+    }
+    const record = await passwordRecord(input.password);
+    const id = randomUUID();
+    await store.update(state => {
+      state.users ||= [];
+      const duplicate = [...people.map(person => person.id), ...state.users.map(person => person.username)]
+        .some(value => value.toLowerCase() === username);
+      if (duplicate) throw Object.assign(new Error('Ese usuario ya existe.'), { statusCode: 409 });
+      state.users.push({ id, username, name, managed: true, active: true });
+      state.accounts[id] = record;
+    });
+    return { id, username, name, active: true, managed: true };
+  }
+
+  async function setAccountActive(request, input) {
+    if (typeof input?.active !== 'boolean' || typeof input.id !== 'string') {
+      throw Object.assign(new Error('Estado de cuenta inválido.'), { statusCode: 400 });
+    }
+    let updated;
+    await store.update(state => {
+      const target = state.users?.find(person => person.id === input.id);
+      if (!target) throw Object.assign(new Error('Solo se pueden gestionar cuentas creadas desde el panel.'), { statusCode: 404 });
+      const currentPerson = lookup(request, state)?.person;
+      if (input.active === false && currentPerson?.id === target.id) {
+        throw Object.assign(new Error('No puedes desactivar tu propia cuenta.'), { statusCode: 400 });
+      }
+      if (input.active === false) {
+        const otherFixed = people.some(person =>
+          person.id !== target.id && Boolean((person.variable && process.env[person.variable]) || state.accounts[person.id])
+        );
+        const otherManaged = (state.users || []).some(person =>
+          person.id !== target.id && person.active !== false && Boolean(state.accounts[person.id])
+        );
+        if (!otherFixed && !otherManaged) {
+          throw Object.assign(new Error('No puedes desactivar la última cuenta administrativa activa.'), { statusCode: 409 });
+        }
+      }
+      target.active = input.active;
+      if (!input.active) state.sessions = state.sessions.filter(session => session.person !== target.id);
+      updated = { id: target.id, active: target.active };
+    });
+    return updated;
   }
 
   async function provision(id, password) {

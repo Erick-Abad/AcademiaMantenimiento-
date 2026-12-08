@@ -154,7 +154,8 @@ async function handleRequest(request, response) {
     return adminAuth.api(request, response, url.pathname.slice('/api/administracion/'.length), { readJsonBody, sendJson });
   }
   if (url.pathname.startsWith('/api/capacitacion/')) {
-    return training.api(request, response, url.pathname.slice('/api/capacitacion/'.length), url.searchParams.get('ruta'));
+    return training.api(request, response, url.pathname.slice('/api/capacitacion/'.length),
+      url.searchParams.get('curso') || url.searchParams.get('ruta'));
   }
   if (['/capacitacion', '/administracion', '/l6', '/l7'].includes(url.pathname) ||
       publicPages.has(url.pathname + '/') || libraryRoutes.has(url.pathname + '/')) {
@@ -167,7 +168,14 @@ async function handleRequest(request, response) {
       response.writeHead(405, { Allow: 'GET, HEAD' });
       return response.end();
     }
-    if ((url.pathname === '/bibliotecas/' || libraryRoutes.has(url.pathname)) && !await adminAuth.current(request)) {
+    const isAdmin = Boolean(await adminAuth.current(request));
+    const hasTrainingSession = await training.hasSession(request);
+    const authorized = isAdmin || hasTrainingSession;
+    if (url.pathname === '/bibliotecas/' && hasTrainingSession && !isAdmin) {
+      response.writeHead(303, { Location: '/capacitacion/#biblioteca', 'Cache-Control': 'no-store' });
+      return response.end();
+    }
+    if ((url.pathname === '/bibliotecas/' || libraryRoutes.has(url.pathname)) && !authorized) {
       response.writeHead(303, { Location: '/capacitacion/', 'Cache-Control': 'no-store' });
       return response.end();
     }
@@ -181,7 +189,8 @@ async function handleRequest(request, response) {
     }
     const requested = url.pathname.slice('/capacitacion/'.length);
     const document = /^documentos\/([A-Z0-9]+(?:-[A-Z0-9]+)+)\.pdf$/.exec(requested);
-    if (document) return serveFile(request, response, await training.documentPath(request, document[1]), 'private, no-store');
+    if (document) return serveFile(request, response,
+      await training.documentPath(request, document[1], url.searchParams.get('curso')), 'private, no-store');
     const file = requested || 'index.html';
     const resource = /^recursos\/(?:(?<course>[a-z0-9-]+)\/)?(?<lesson>[1-9]\d*)\.jpg$/.exec(requested);
     if (resource) {

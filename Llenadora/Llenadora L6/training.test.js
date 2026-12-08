@@ -81,6 +81,38 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const adminLogin = await signIn('erick', process.env.ADMIN_ERICK_PASSWORD);
   assert.equal(adminLogin.status, 200);
   const admin = { Cookie: adminLogin.headers.get('set-cookie').split(';')[0] };
+  const adminApi = (route, data, headers = admin) => fetch(base + '/api/administracion/' + route, {
+    method: 'POST', body: JSON.stringify(data), headers: { 'Content-Type': 'application/json', ...headers }
+  });
+  assert.equal((await adminApi('cuentas/crear', {
+    name: 'Administradora ficticia', username: 'admin.prueba', password: 'clave-ficticia-de-prueba'
+  }, {}).then(res => res.status)), 401);
+  assert.equal((await adminApi('cuentas/crear', {
+    name: 'Administradora ficticia', username: 'admin.debil', password: 'corta'
+  })).status, 400);
+  assert.equal((await adminApi('cuentas/crear', {
+    name: 'Administradora ficticia', username: 'admin/invalido', password: 'clave-ficticia-de-prueba'
+  })).status, 400);
+  const createdAdmin = await adminApi('cuentas/crear', {
+    name: 'Administradora ficticia', username: 'admin.prueba', password: 'clave-ficticia-de-prueba'
+  });
+  assert.equal(createdAdmin.status, 201);
+  const managed = await createdAdmin.json();
+  assert.equal(managed.active, true);
+  assert.equal((await adminApi('cuentas/crear', {
+    name: 'Duplicada', username: 'ADMIN.PRUEBA', password: 'clave-ficticia-de-prueba'
+  })).status, 409);
+  const managedLogin = await signIn(managed.id, 'clave-ficticia-de-prueba');
+  assert.equal(managedLogin.status, 200);
+  const managedSession = { Cookie: managedLogin.headers.get('set-cookie').split(';')[0] };
+  assert.equal((await fetch(endpoint + 'admin', { headers: managedSession })).status, 200);
+  assert.equal((await adminApi('cuentas/estado', { id: managed.id, active: false })).status, 200);
+  assert.equal((await fetch(base + '/api/administracion/sesion', { headers: managedSession })).status, 401);
+  assert.equal((await adminApi('cuentas/estado', { id: managed.id, active: true })).status, 200);
+  const reactivatedLogin = await signIn(managed.id, 'clave-ficticia-de-prueba');
+  const reactivatedSession = { Cookie: reactivatedLogin.headers.get('set-cookie').split(';')[0] };
+  assert.equal((await adminApi('cuentas/estado', { id: managed.id, active: false }, reactivatedSession)).status, 400);
+  assert.equal((await adminApi('cuentas/estado', { id: managed.id, active: false })).status, 200);
   const readLibrary = (query = '') => fetch(endpoint + 'biblioteca' + query, { headers: admin }).then(res => res.json());
   const library = await readLibrary();
   assert.equal(library.lessons.length, 18);
@@ -89,7 +121,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal((await fetch(base + '/capacitacion/recursos/6.jpg', { method: 'HEAD', headers: admin })).headers.get('content-type'), 'image/jpeg');
   const session = await fetch(base + '/api/administracion/sesion', { headers: admin }).then(res => res.json());
   assert.equal(session.person.name, 'ERICK ABAD MONSERRATE');
-  assert.deepEqual(session.accounts.map(account => account.active), [true, false]);
+  assert.deepEqual(session.accounts.map(account => account.active), [true, false, false]);
   assert.equal((await fetch(base + '/api/v3/admin', { headers: admin })).status, 200);
   const preview = await fetch(endpoint + 'admin', { headers: admin }).then(res => res.json());
   assert.equal(preview.assignments.length, 0);
@@ -113,6 +145,16 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal(registration.status, 201);
   const assignment = await registration.json();
   assert.match(assignment.code, /^(?:[A-F0-9]{4}-){3}[A-F0-9]{4}$/);
+  const multiRegistration = await post('admin/assign', {
+    ...subject, courses: ['lavadora-l1', 'llenadora-l7']
+  }, admin);
+  assert.equal(multiRegistration.status, 201);
+  const multiAssignment = await multiRegistration.json();
+  const multiLogin = await post('enter', { code: multiAssignment.code, cedula: subject.cedula });
+  assert.equal(multiLogin.status, 200);
+  const multiSession = { Cookie: multiLogin.headers.get('set-cookie').split(';')[0] };
+  assert.equal((await fetch(endpoint + 'course?curso=llenadora-l7', { headers: multiSession })
+    .then(res => res.json())).assigned, true);
   const duplicate = await post('admin/assign', { ...subject, type: 'operario', shart: 'FAKE-123' }, admin).then(res => res.json());
   assert.notEqual(assignment.code, duplicate.code);
   const collaborator = await post('admin/assign', { ...subject, type: 'colaborador', shart: 'NO-APLICA' }, admin);
@@ -126,13 +168,21 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.match(setCookie, /HttpOnly; SameSite=Strict/);
   const authorized = { Cookie: setCookie.split(';')[0] };
   for (const route of ['/bibliotecas/', '/herramientas/', '/l6/', '/l7/']) {
-    const blocked = await fetch(base + route, { redirect: 'manual', headers: authorized });
-    assert.equal(blocked.status, 303, route);
-    assert.equal(blocked.headers.get('location'), '/capacitacion/');
+    const accessible = await fetch(base + route, { redirect: 'manual', headers: authorized });
+    if (route === '/bibliotecas/') {
+      assert.equal(accessible.status, 303, route);
+      assert.equal(accessible.headers.get('location'), '/capacitacion/#biblioteca');
+    } else if (route === '/herramientas/') assert.equal(accessible.status, 200, route);
+    else assert.equal(accessible.status, 303, route);
   }
-  assert.equal((await fetch(endpoint + 'biblioteca', { headers: authorized })).status, 401);
+  const participantLibrary = await fetch(endpoint + 'biblioteca', { headers: authorized }).then(res => res.json());
+  assert.equal(participantLibrary.title, 'Todos los cursos');
+  assert.equal(participantLibrary.documents.length, 42);
+  const participantCatalog = await fetch(endpoint + 'catalog', { headers: authorized }).then(res => res.json());
+  assert.equal(participantCatalog.length, 10);
+  assert.equal(participantCatalog.reduce((total, item) => total + item.documents.length, 0), 42);
   assert.equal((await fetch(base + '/content/catalog.js', { headers: authorized })).status, 401);
-  assert.equal((await fetch(base + '/capacitacion/recursos/herramientas-amoladora/1.jpg', { headers: authorized })).status, 403);
+  assert.equal((await fetch(base + '/capacitacion/recursos/herramientas-amoladora/1.jpg', { headers: authorized })).status, 200);
   assert.equal((await fetch(base + '/capacitacion/recursos/lavadora-l6/6.jpg', { headers: authorized })).status, 200);
   const enrolled = await login.json();
   assert.equal(enrolled.lessons.length, 18);
@@ -141,29 +191,58 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert(!JSON.stringify(enrolled).includes(subject.cedula));
   const operator = await post('enter', { code: duplicate.code, cedula: subject.cedula }).then(res => res.json());
   assert.deepEqual(operator.lessons, library.lessons);
-  assert.equal((await fetch(pdf, { method: 'HEAD', headers: authorized })).status, 401);
+  assert.equal((await fetch(pdf, { method: 'HEAD', headers: authorized })).status, 200);
   assert(enrolled.documents.every(document => !Object.hasOwn(document, 'filename')));
   assert.equal((await post('exam', {}, authorized)).status, 409);
   assert.equal((await post('study', { id: 99 }, authorized)).status, 400);
   const moduleCode = 'GYE-ENV-LOT-209';
   assert.equal(enrolled.moduleExams[moduleCode].questionCount, 4);
+  assert.equal(enrolled.moduleExams[moduleCode].ready, false);
+  assert.equal(enrolled.moduleExams[moduleCode].bankComplete, false);
   assert.equal((await post('exam', { module: 'BUC-501037' }, authorized)).status, 400);
   assert.equal((await post('exam', { module: moduleCode }, authorized)).status, 409);
   assert.equal((await post('study', { id: 6 }, authorized)).status, 200);
-  const moduleExam = await post('exam', { module: moduleCode }, authorized).then(res => res.json());
-  assert.equal(moduleExam.module, moduleCode);
-  assert.equal(moduleExam.questions.length, 4);
+  assert.equal((await post('exam', { module: moduleCode }, authorized)).status, 409);
   assert.equal((await post('exam', {}, authorized)).status, 409);
   assert.equal((await post('exam', { module: 'GYE-ENV-SWI-093' }, authorized)).status, 409);
-  const moduleKeys = preview.teaching[0].moduleExams.find(module => module.code === moduleCode).questions;
+  const unassignedModule = 'GYE-ENV-LOT-014';
+  assert.equal((await post('exam', { course: 'llenadora-l6', module: unassignedModule }, authorized)).status, 403);
+  const addedCourses = await post('admin/add-courses', { id: assignment.id, courses: ['llenadora-l6'] }, admin);
+  assert.equal(addedCourses.status, 200);
+  assert.equal((await addedCourses.json()).courses.filter(item => item.id === 'llenadora-l6').length, 1);
+  const extraCourse = await fetch(endpoint + 'course?curso=llenadora-l6', { headers: authorized }).then(res => res.json());
+  assert.equal(extraCourse.courseId, 'llenadora-l6');
+  assert.equal(extraCourse.assigned, true);
+  assert.equal(extraCourse.moduleExams[unassignedModule].questionCount, 30);
+  assert.equal(extraCourse.moduleExams[unassignedModule].bankComplete, true);
+  const extraLessons = extraCourse.lessons.filter(lesson => lesson.code === unassignedModule);
+  assert(extraLessons.length > 0);
+  for (const lesson of extraLessons) {
+    assert.equal((await post('study', { id: lesson.id, course: extraCourse.courseId }, authorized)).status, 200);
+  }
+  const moduleExam = await post('exam', { course: extraCourse.courseId, module: unassignedModule }, authorized).then(res => res.json());
+  assert.equal(moduleExam.module, unassignedModule);
+  assert.equal(moduleExam.questions.length, 8);
+  assert.equal(new Set(moduleExam.questions.map(question => question.prompt)).size, 8);
+  assert.deepEqual(
+    (await post('exam', { course: extraCourse.courseId, module: unassignedModule }, authorized).then(res => res.json())).questions,
+    moduleExam.questions
+  );
+  const moduleKeys = preview.teaching.find(item => item.id === extraCourse.courseId).moduleExams
+    .find(module => module.code === unassignedModule).questions;
   const moduleAnswers = moduleExam.questions.map(question => question.options.indexOf(moduleKeys.find(item => item.prompt === question.prompt).answer));
-  const moduleSubmission = { module: moduleCode, examId: moduleExam.id, answers: moduleAnswers };
+  const moduleSubmission = {
+    course: extraCourse.courseId, module: unassignedModule, examId: moduleExam.id, answers: moduleAnswers
+  };
   const moduleResult = await post('finish', moduleSubmission, authorized).then(res => res.json());
   assert.deepEqual([moduleResult.score, moduleResult.passed], [100, true]);
   assert.equal((await post('finish', moduleSubmission, authorized).then(res => res.json())).id, moduleExam.id);
-  const afterModule = await fetch(endpoint + 'course', { headers: authorized }).then(res => res.json());
+  const nextModuleExam = await post('exam', { course: extraCourse.courseId, module: unassignedModule }, authorized).then(res => res.json());
+  assert.equal(nextModuleExam.questions.length, 8);
+  assert.notEqual(nextModuleExam.id, moduleExam.id);
+  const afterModule = await fetch(endpoint + 'course?curso=llenadora-l6', { headers: authorized }).then(res => res.json());
   assert.equal(afterModule.attempts.length, 0);
-  assert.equal(afterModule.moduleExams[moduleCode].attempts.length, 1);
+  assert.equal(afterModule.moduleExams[unassignedModule].attempts.length, 1);
   await Promise.all(course.lessons.map(async lesson => {
     assert.equal((await post('study', { id: lesson.id }, authorized)).status, 200);
   }));
@@ -183,7 +262,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal((await post('finish', submitted, authorized).then(res => res.json())).id, retry.id);
   const dashboard = await fetch(endpoint + 'admin', { headers: admin }).then(res => res.json());
   assert.deepEqual(dashboard.assignments.filter(item => [collaboratorId, duplicate.id].includes(item.id)).map(item => [item.type, item.shart]),
-    [['operario', 'FAKE-123'], ['colaborador', '']]);
+    [['colaborador', 'FAKE-123'], ['colaborador', 'NO-APLICA']]);
   assert.deepEqual(dashboard.assignments.find(item => item.id === assignment.id).attempts.map(item => item.score), [0, 100]);
   assert.equal(dashboard.assignments.find(item => item.id === assignment.id).moduleAttempts[0].score, 100);
   for (const prefix of ['', '/l7']) {
@@ -229,7 +308,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal(pasteurizerLogin.status, 200);
   const pasteurizerSession = { Cookie: pasteurizerLogin.headers.get('set-cookie').split(';')[0] };
   assert.deepEqual((await pasteurizerLogin.json()).lessons, pasteurizerLibrary.lessons);
-  assert.equal((await fetch(pasteurizerPdf, { headers: pasteurizerSession })).status, 401);
+  assert.equal((await fetch(pasteurizerPdf, { headers: pasteurizerSession })).status, 200);
   assert.equal((await fetch(pasteurizerPdf, { headers: admin }).then(res => res.text())), 'Original ficticio de Pasteurizadora');
   assert.equal((await post('exam', {}, pasteurizerSession)).status, 409);
   for (const lesson of pasteurizerLibrary.lessons) {
@@ -262,7 +341,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const lineOneAnswers = lineOneExam.questions.map((question, index) => question.options.indexOf(washerL1.lessons[index].options[0]));
   const lineOneResult = await post('finish', { examId: lineOneExam.id, answers: lineOneAnswers }, lineOneSession).then(res => res.json());
   assert.equal(lineOneResult.passed, true);
-  assert.equal((await fetch(base + '/capacitacion/documentos/GYE-ENV-SWI-1014.pdf', { headers: lineOneSession })).status, 401);
+  assert.equal((await fetch(base + '/capacitacion/documentos/GYE-ENV-SWI-1014.pdf', { headers: lineOneSession })).status, 404);
 
   const toolsGroup = await readLibrary('?ruta=%2Fherramientas%2F');
   assert.deepEqual(toolsGroup.documents.map(document => document.code), [
@@ -285,7 +364,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal(toolsLogin.status, 200);
   assert.deepEqual((await toolsLogin.json()).lessons, toolsLibrary.lessons);
   const toolsSession = { Cookie: toolsLogin.headers.get('set-cookie').split(';')[0] };
-  assert.equal((await fetch(toolsPdf, { headers: toolsSession })).status, 401);
+  assert.equal((await fetch(toolsPdf, { headers: toolsSession })).status, 200);
   assert.equal((await post('exam', {}, toolsSession)).status, 409);
   for (const lesson of toolsLibrary.lessons) {
     assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: toolsSession })).status, 200);
@@ -307,7 +386,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal(electricalLogin.status, 200);
   assert.deepEqual((await electricalLogin.json()).lessons, electricalLibrary.lessons);
   const electricalSession = { Cookie: electricalLogin.headers.get('set-cookie').split(';')[0] };
-  assert.equal((await fetch(electricalPdf, { headers: electricalSession })).status, 401);
+  assert.equal((await fetch(electricalPdf, { headers: electricalSession })).status, 200);
   assert.equal((await post('exam', {}, electricalSession)).status, 409);
   for (const lesson of electricalLibrary.lessons) {
     assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers: electricalSession })).status, 200);
@@ -372,7 +451,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   for (const { code } of weldingLibrary.documents) {
     await fs.writeFile(path.join(weldingDirectory, code + '.pdf'), code);
     const url = base + '/capacitacion/documentos/' + code + '.pdf';
-    assert.equal((await fetch(url, { headers: weldingSession })).status, 401);
+    assert.equal((await fetch(url, { headers: weldingSession })).status, 200);
     assert.equal(await fetch(url, { headers: admin }).then(res => res.text()), code);
   }
   const { createAdminAuth } = require('./admin-auth');

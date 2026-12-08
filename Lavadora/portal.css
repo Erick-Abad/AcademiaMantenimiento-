@@ -32,6 +32,7 @@ body:has(.access-form) .site-header nav { display: none; }
 .training-data { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .9rem; }
 .training-data label { min-width: 0; }
 .training-error { color: #8b2921; }
+.training-warning { color: #8b4e14; font-weight: 600; }
 .code-output { background: #e3f2ed; border-radius: 10px; padding: 1rem; margin-top: 1rem; }
 .code-output input { font: 700 1.08rem monospace; width: min(100%, 22rem); }
 .training-history summary { font-weight: 650; }
