@@ -70,11 +70,15 @@ async function main() {
       if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
       return result.result.value;
     }
+    async function capture(name) {
+      if (!process.env.PTE_QA_DIR) return;
+      const screenshot = await send('Page.captureScreenshot', { format: 'png' });
+      await fs.writeFile(path.join(process.env.PTE_QA_DIR, name), Buffer.from(screenshot.data, 'base64'));
+    }
     async function captureLibrary(name) {
       if (!process.env.PTE_QA_DIR) return;
       await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-      const screenshot = await send('Page.captureScreenshot', { format: 'png' });
-      await fs.writeFile(path.join(process.env.PTE_QA_DIR, name), Buffer.from(screenshot.data, 'base64'));
+      await capture(name);
       await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     }
 
@@ -82,7 +86,50 @@ async function main() {
     await send('Page.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await send('Page.navigate', { url: base });
-    await waitFor(() => evaluate('!!document.querySelector(\'main a[href="/herramientas/"]\')'), 'Herramientas en la portada');
+    await waitFor(() => evaluate('document.querySelectorAll(".access-options a").length === 2'), 'opciones de entrada');
+    assert.equal(await evaluate('document.querySelectorAll("main a").length'), 2);
+    assert(await evaluate('!document.querySelector(".library-directory, .manual-card")'));
+    assert.match(await evaluate('document.querySelector("h1").textContent'), /Soporte de Aprendizaje Técnico de Envasado/);
+    assert.equal((await fetch(base + 'favicon.ico')).headers.get('content-type'), 'image/png');
+    assert.equal((await fetch(base + 'assets/soporte.png')).status, 200);
+    for (const width of [320, 390, 768, 1280]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 568, deviceScaleFactor: 1, mobile: width < 768 });
+      const layout = await evaluate(`(() => {
+        const links = [...document.querySelectorAll(".access-options a")];
+        const [participant, admin] = links.map(link => link.getBoundingClientRect());
+        const card = document.querySelector(".entry-card").getBoundingClientRect();
+        return {
+          labels: links.map(link => link.textContent.trim()),
+          visible: [participant, admin].every(rect => rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight && rect.height >= 44),
+          stacked: admin.top > participant.top,
+          fits: document.documentElement.scrollWidth <= innerWidth,
+          centered: Math.abs(card.left + card.width / 2 - innerWidth / 2) < 2 &&
+            Math.abs(card.top + card.height / 2 - innerHeight / 2) < 2
+        };
+      })()`);
+      assert.deepEqual(layout, {
+        labels: ['Acceder por código', 'Administrador'], visible: true, stacked: width <= 520, fits: true, centered: true
+      }, 'portada a ' + width + ' px');
+    }
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await capture('pte-acceso-escritorio.png');
+    await send('Emulation.setDeviceMetricsOverride', { width: 400, height: 546, deviceScaleFactor: 1, mobile: true });
+    await capture('pte-acceso-movil.png');
+    await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+    await evaluate('document.querySelector(\'.access-options a[href="/capacitacion/"]\').click()');
+    await waitFor(() => evaluate('!!document.querySelector("#enter")'), 'acceso por código desde la portada');
+    assert.equal(await evaluate('document.querySelector(".access-options [aria-current]").pathname'), '/capacitacion/');
+    assert(await evaluate('!document.querySelector(\'main a[href="/bibliotecas/"]\') && getComputedStyle(document.querySelector(".site-header nav")).display === "none"'));
+    assert(await evaluate('document.documentElement.scrollWidth <= innerWidth && document.querySelector("#enter button").getBoundingClientRect().bottom <= innerHeight'));
+    await capture('pte-formulario-codigo-movil.png');
+    await evaluate('document.querySelector(\'.access-options a[href="/administracion/"]\').click()');
+    await waitFor(() => evaluate('!!document.querySelector("#admin-login")'), 'cambio a Administrador');
+    assert.equal(await evaluate('document.querySelector(".access-options [aria-current]").pathname'), '/administracion/');
+    assert(await evaluate('!document.querySelector(\'main a[href="/bibliotecas/"]\') && getComputedStyle(document.querySelector(".site-header nav")).display === "none"'));
+    assert(await evaluate('document.documentElement.scrollWidth <= innerWidth && document.querySelector("#admin-login button").getBoundingClientRect().bottom <= innerHeight'));
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await send('Page.navigate', { url: base + '#bibliotecas' });
+    await waitFor(() => evaluate('location.pathname === "/bibliotecas/" && !!document.querySelector(\'main a[href="/herramientas/"]\')'), 'Herramientas en Bibliotecas de estudio');
     await evaluate('document.querySelector(\'main a[href="/herramientas/"]\').click()');
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 8'), 'ocho procedimientos en Herramientas');
     await evaluate('document.querySelector(\'a.text-link[href="#manual/BAQ-502762"]\').click()');
@@ -124,7 +171,7 @@ async function main() {
     await evaluate('document.querySelector("[data-practice-choice=correct]").click()');
     assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /^Correcto\./);
     assert(await evaluate('!Array.from(document.links).some(link => link.pathname.endsWith(".pdf"))'));
-    await send('Page.navigate', { url: base });
+    await send('Page.navigate', { url: base + 'bibliotecas/' });
     await waitFor(() => evaluate('!!document.querySelector(\'main a[href="/lavadora/l1/"]\')'), 'Línea 1 dentro de Lavadora');
     await evaluate('document.querySelector(\'main a[href="/lavadora/l1/"]\').click()');
     await waitFor(() => evaluate('document.querySelector(".manual-card")?.textContent.includes("SWI-1014")'), 'biblioteca de Lavadora L1');
@@ -134,8 +181,8 @@ async function main() {
     await waitFor(() => evaluate('document.querySelector(".training-figure img")?.naturalWidth > 0'), 'figura de Lavadora L1');
     await evaluate('document.querySelector("[data-practice-choice=correct]").click()');
     assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /^Correcto\./);
-    await send('Page.navigate', { url: base });
-    await waitFor(() => evaluate('!!document.querySelector(\'main a[href="/pasteurizadora/"]\')'), 'Pasteurizadora en la portada');
+    await send('Page.navigate', { url: base + 'bibliotecas/' });
+    await waitFor(() => evaluate('!!document.querySelector(\'main a[href="/pasteurizadora/"]\')'), 'Pasteurizadora en Bibliotecas de estudio');
     await evaluate('document.querySelector(\'main a[href="/pasteurizadora/"]\').click()');
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 1'), 'biblioteca de Pasteurizadora');
     await captureLibrary('pte-qa-pasteurizadora.png');
@@ -146,8 +193,8 @@ async function main() {
     await evaluate('document.querySelector("[data-practice-choice=correct]").click()');
     assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /^Correcto\./);
     assert(await evaluate('!Array.from(document.links).some(link => link.pathname.endsWith(".pdf"))'));
-    await send('Page.navigate', { url: base });
-    await waitFor(() => evaluate('Array.from(document.querySelectorAll("main h2")).some(item => item.textContent === "Lavadora de botellas")'), 'curso de Lavadora visible en la portada');
+    await send('Page.navigate', { url: base + 'bibliotecas/' });
+    await waitFor(() => evaluate('Array.from(document.querySelectorAll(".library-directory h2")).some(item => item.textContent === "Lavadora de botellas")'), 'Lavadora en Bibliotecas de estudio');
     await evaluate('Array.from(document.querySelectorAll("main a")).find(link => link.pathname === "/lavadora/").click()');
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 10'), '10 procedimientos de Lavadora');
     assert(await evaluate('!document.querySelector("#enter") && !document.querySelector("#start-exam")'));
@@ -178,15 +225,46 @@ async function main() {
       form.requestSubmit();
     })()`);
     await waitFor(() => evaluate('document.querySelector("#view-resumen")?.hidden === false'), 'resumen administrativo');
+    assert.equal(await evaluate('document.querySelectorAll(".dashboard-metric").length'), 4);
+    assert.equal(await evaluate('document.querySelectorAll(".activity-chart li").length'), 7);
+    assert(await evaluate('document.querySelector(".course-compliance .dashboard-empty") !== null'));
+    assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
     await evaluate('location.hash = "#ensenanzas"');
     await waitFor(() => evaluate('document.querySelector("#view-ensenanzas")?.hidden === false'), 'enseñanzas');
-    assert.equal(await evaluate('document.querySelectorAll("#view-ensenanzas a[href*=\\"#manual/\\"]").length'), 22);
-    assert(await evaluate('Array.from(document.querySelectorAll("#view-ensenanzas a")).some(link => link.href.includes("/l7/documentos/"))'));
-    assert.equal(await evaluate('document.querySelector(".training-preview ol").children.length'), 18);
-    await evaluate('document.querySelector("[data-prepare-course]").click()');
+    await captureLibrary('pte-ensenanzas.png');
+    await evaluate(`(() => {
+      const field = document.getElementById('teaching-search');
+      field.value = 'fresadora';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    assert.equal(await evaluate('document.querySelectorAll(".teaching-card:not([hidden])").length'), 1);
+    await evaluate(`(() => {
+      const field = document.getElementById('teaching-search');
+      field.value = '';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await evaluate('document.querySelector(\'[data-teaching-kind="libraries"][data-teaching-index="1"]\').click()');
+    assert.equal(await evaluate('document.querySelectorAll("#teaching-dialog .teaching-procedures > li").length'), 6);
+    assert(await evaluate('Array.from(document.querySelectorAll("#teaching-dialog a")).some(link => link.href.includes("/l7/documentos/"))'));
+    await evaluate('document.querySelector("[data-close-teaching]").click()');
+    await evaluate('document.querySelector(\'[data-teaching-kind="teaching"][data-teaching-index="0"]\').click()');
+    assert.equal(await evaluate('document.querySelector("#teaching-dialog ol").children.length'), 18);
+    await evaluate('document.querySelector("#teaching-dialog [data-prepare-course]").click()');
     await waitFor(() => evaluate('document.querySelector("#view-preparar")?.hidden === false'), 'asignación desde catálogo');
     assert.equal(await evaluate('document.querySelector("#assign").elements.course.value'), 'lavadora-l6');
     assert.equal(await evaluate('document.querySelector("#assignment-preview ol").children.length'), 18);
+    assert(await evaluate(`(() => {
+      const { type, shart } = document.querySelector('#assign').elements;
+      const label = document.getElementById('assignment-shart');
+      if (label.hidden || !shart.required || shart.disabled) return false;
+      shart.value = 'PRUEBA';
+      for (const profile of ['colaborador', 'contratista']) {
+        type.value = profile;
+        type.dispatchEvent(new Event('change', { bubbles: true }));
+        if (!label.hidden || getComputedStyle(label).display !== 'none' || shart.required || !shart.disabled || shart.value) return false;
+      }
+      return !new FormData(type.form).has('shart');
+    })()`));
     await evaluate('location.hash = "#cuentas"');
     await waitFor(() => evaluate('document.querySelector("#view-cuentas")?.hidden === false'), 'administradores');
     assert(await evaluate('document.querySelector("#view-cuentas").textContent.includes("Contraseña pendiente")'));
@@ -343,6 +421,9 @@ async function main() {
     })()`);
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 10'), 'misma biblioteca con código');
     assert(await evaluate('!document.querySelector("#start-exam")'));
+    assert.equal(await evaluate('document.querySelectorAll(".module-card-evaluation a").length'), 10);
+    await go('#evaluacion-modulo/GYE-ENV-LOT-209', '.module-assessment');
+    assert(await evaluate('!document.querySelector("[data-module-exam]")'));
     for (const document of washer.documents) {
       const chapters = washer.lessons.filter(item => item.code === document.code);
       for (const [index, chapter] of chapters.entries()) {
@@ -353,24 +434,77 @@ async function main() {
         await waitFor(() => evaluate('!document.querySelector(' + JSON.stringify(selector) + ')'), 'avance de capítulo ' + chapter.id);
       }
     }
-    await go('#evaluacion', '#start-exam');
-    await evaluate('document.querySelector("#start-exam").click()');
-    await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 18'), 'evaluación de Lavadora');
+    await go('#evaluacion-modulo/GYE-ENV-LOT-209', '[data-module-exam]');
+    await evaluate('document.querySelector("[data-module-exam]").click()');
+    await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 4'), 'evaluación del módulo');
     await evaluate(`(() => {
       const form = document.querySelector('#exam');
       for (const question of form.querySelectorAll('fieldset')) question.querySelector('input').checked = true;
       form.requestSubmit();
     })()`);
-    await waitFor(() => evaluate('!!document.querySelector("#return-course")'), 'nota de Lavadora');
+    await waitFor(() => evaluate('!!document.querySelector(".score")'), 'nota de módulo');
+    await evaluate('document.querySelector("#return-course").click()');
+    await waitFor(() => evaluate('!!document.querySelector(".module-assessment table")'), 'historial del módulo');
+    await go('#evaluacion', '#start-exam');
+    await evaluate('document.querySelector("#start-exam").click()');
+    await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 18'), 'evaluación de Lavadora');
+    await evaluate(`(() => {
+      const form = document.querySelector('#exam');
+      const answers = ${JSON.stringify(washer.lessons.map(lesson => lesson.options[0]))};
+      [...form.querySelectorAll('fieldset')].forEach((question, index) => {
+        const option = [...question.querySelectorAll('label')].find(label => label.textContent === answers[index]);
+        option.querySelector('input').checked = true;
+      });
+      form.requestSubmit();
+    })()`);
+    await waitFor(() => evaluate('!!document.querySelector(".score")'), 'nota de Lavadora');
     await send('Page.navigate', { url: base + 'administracion/#evaluaciones' });
     await waitFor(() => evaluate('document.querySelector("#view-evaluaciones")?.hidden === false'), 'evaluaciones centralizadas');
     assert(await evaluate('document.querySelector("#history").textContent.includes("Contratista de prueba")'));
+    assert(await evaluate('document.querySelector("#history").textContent.includes("Módulo:")'));
     assert(await evaluate('document.querySelector("#history").textContent.includes("DEMO-L7")'));
+    await evaluate('location.hash = "#resumen"');
+    await waitFor(() => evaluate('document.querySelector("#view-resumen")?.hidden === false'), 'indicadores con resultados');
+    assert.equal(await evaluate('document.querySelectorAll(".course-compliance li").length'), 1);
+    assert(await evaluate('Number(document.querySelector(".status-ring strong").textContent) > 0'));
+    assert.equal(await evaluate('document.querySelector(".dashboard-metric-featured dd").textContent'), '100%');
+    await evaluate(`(() => {
+      const scope = document.getElementById('dashboard-scope');
+      scope.value = 'Herramientas';
+      scope.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    assert.equal(await evaluate('document.querySelector(".dashboard-metric-featured dd").textContent'), '—');
+    await evaluate(`(() => {
+      const scope = document.getElementById('dashboard-scope');
+      scope.value = '';
+      scope.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await captureLibrary('pte-cumplimiento.png');
+    const actualCount = await evaluate('document.querySelector(".status-ring strong").textContent');
+    await evaluate('document.querySelector(\'.admin-top a[href*="vista=ejemplo"]\').click()');
+    await waitFor(() => evaluate('!!document.querySelector(".example-banner")'), 'modo de ejemplo');
+    assert(await evaluate('Number(document.querySelector(".status-ring strong").textContent) >= 18'));
+    assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
+    await captureLibrary('pte-ejemplo-cumplimiento.png');
+    await evaluate('document.querySelector(".example-banner a").click()');
+    await waitFor(() => evaluate('document.querySelector("#view-participante")?.hidden === false'), 'vista del estudiante');
+    assert(await evaluate('document.querySelector("#view-participante").textContent.includes("Uso seguro de la amoladora")'));
+    assert.equal(await evaluate('document.querySelectorAll("#view-participante > .scroll tbody tr").length'), 2);
+    assert(await evaluate('document.querySelector(".example-score .score")?.textContent.includes("/100")'));
+    await captureLibrary('pte-ejemplo-estudiante.png');
+    await evaluate('location.hash = "#preparar"');
+    await waitFor(() => evaluate('document.querySelector("#view-preparar")?.hidden === false'), 'asignación de ejemplo');
+    assert.equal(await evaluate('document.querySelector("#assign").elements.course.value'), 'herramientas-amoladora');
+    await evaluate('document.querySelector("#assign").requestSubmit()');
+    await waitFor(() => evaluate('document.querySelector("#code-output")?.textContent.includes("DEMO-1234")'), 'código ilustrativo');
+    await evaluate('document.querySelector(\'.admin-top a[href="/administracion/#resumen"]\').click()');
+    await waitFor(() => evaluate('!location.search && document.querySelector("#view-resumen")?.hidden === false'), 'volver al tablero real');
+    assert.equal(await evaluate('document.querySelector(".status-ring strong").textContent'), actualCount);
     await evaluate('document.getElementById("admin-logout").click()');
     await waitFor(() => evaluate('!!document.querySelector("#admin-login")'), 'cierre de sesión');
     assert(await evaluate('!document.querySelector("#history")'));
-    await send('Page.navigate', { url: pathToFileURL(path.join(process.cwd(), 'index.html')).href });
-    await waitFor(() => evaluate('location.protocol === "file:" && !!document.querySelector(\'a[href^="Llenadora/Llenadora%20L6"]\')'), 'portada local');
+    await send('Page.navigate', { url: pathToFileURL(path.join(process.cwd(), 'bibliotecas.html')).href });
+    await waitFor(() => evaluate('location.protocol === "file:" && !!document.querySelector(\'a[href^="Llenadora/Llenadora%20L6"]\')'), 'bibliotecas en modo archivo');
     await evaluate('document.querySelector(\'a[href^="Llenadora/Llenadora%20L6"]\').click()');
     await waitFor(() => evaluate('location.protocol === "file:" && document.querySelectorAll(".manual-card").length === 16'), 'apertura local');
     assert.deepEqual(errors, []);

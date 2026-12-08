@@ -6,22 +6,28 @@ const safe = value => String(value ?? '').replace(/[&<>"']/g, symbol => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[symbol]));
 const readableDate = value => value ? new Date(value).toLocaleString('es-EC', { timeZone: 'America/Guayaquil' }) : '—';
-const typeLabel = value => value === 'operario' ? 'Operario CN' : 'Contratista';
+const profileLabels = { operario: 'Operario CN', colaborador: 'Colaborador', contratista: 'Contratista' };
+const typeLabel = value => profileLabels[value] || 'Sin perfil';
+const profileOptions = Object.entries(profileLabels).map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('');
+const siteName = 'Soporte de Aprendizaje Técnico de Envasado';
 const sourceLink = (code, page) => '/capacitacion/documentos/' + encodeURIComponent(code) + '.pdf' + (page ? '#page=' + page : '');
 let adminData;
 let adminSession;
-let examId;
+let activeExam;
 let studyCourse;
 const adminPage = location.pathname === '/administracion/';
+const exampleMode = adminPage && new URLSearchParams(location.search).get('vista') === 'ejemplo';
 const libraryPage = !adminPage && location.pathname !== '/capacitacion/';
 const chapterLink = (code, index) => '#capitulo/' + encodeURIComponent(code) + '/' + index;
+const moduleEvaluationLink = code => '#evaluacion-modulo/' + encodeURIComponent(code);
 const sections = [
   ['resumen', 'Resumen'],
   ['ensenanzas', 'Enseñanzas'],
   ['preparar', 'Preparar enseñanza'],
   ['asignaciones', 'Asignaciones'],
   ['evaluaciones', 'Evaluaciones'],
-  ['cuentas', 'Administradores']
+  ['cuentas', 'Administradores'],
+  ...(exampleMode ? [['participante', 'Vista del estudiante']] : [])
 ];
 
 async function readApi(path, body) {
@@ -58,13 +64,26 @@ function row(values) {
   return '<tr>' + values.map(value => '<td>' + safe(value) + '</td>').join('') + '</tr>';
 }
 
+function accessOptions(current) {
+  return '<nav class="access-options" aria-label="Opciones de inicio de sesión">' +
+    [['/capacitacion/', 'Acceder por código'], ['/administracion/', 'Administrador']].map(([href, label]) =>
+      '<a class="btn" href="' + href + '"' + (href === current ? ' aria-current="page"' : '') + '>' + label + '</a>').join('') +
+    '</nav>';
+}
+
+function accessHeader(current) {
+  return '<a class="access-brand" href="/" aria-label="' + safe(siteName + ', inicio') + '">' +
+    '<img src="/assets/soporte.png" width="38" height="38" alt="">' +
+    '<span>' + safe(siteName) + '</span></a>' + accessOptions(current);
+}
+
 function enterPage() {
-  show('<section class="panel narrow"><h1>Acceso del participante</h1>' +
-    '<p class="training-intro">Ingresa tu código y cédula para abrir las clases y la evaluación de tu curso asignado.</p>' +
+  document.title = 'Acceso del participante | ' + siteName;
+  show('<section class="entry-card access-form">' + accessHeader('/capacitacion/') + '<h1>Acceso del participante</h1>' +
+    '<p class="training-intro">Ingresa el código asignado y tu cédula.</p>' +
     '<form id="enter"><label>Código de acceso<input name="code" maxlength="19" autocomplete="off" required></label>' +
     '<label>Cédula<input name="cedula" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" type="password" required></label>' +
-    '<p class="feedback training-error" role="status"></p><button class="primary">Validar e ingresar</button></form>' +
-    '<p><a href="/#bibliotecas">Ver bibliotecas de estudio</a></p></section>');
+    '<p class="feedback training-error" role="status"></p><button class="primary">Validar e ingresar</button></form></section>');
 }
 
 function lessonBody(lesson) {
@@ -85,16 +104,35 @@ function lessonBody(lesson) {
     '</div><p class="feedback practice-feedback" role="status"></p></fieldset>';
 }
 
-function evaluationPanel(course) {
+function evaluationPanel(course, example = false) {
   const complete = course.completed.length === course.lessons.length;
   return '<section class="panel" id="course-evaluation"><div class="row"><h2>Evaluación del curso completo</h2>' +
-    '<button type="button" id="leave">Cerrar sesión</button></div><p>' + safe(course.name) + ' · ' + typeLabel(course.type) + '</p>' +
+    (example ? '' : '<button type="button" id="leave">Cerrar sesión</button>') + '</div><p>' + safe(course.name) + ' · ' + typeLabel(course.type) + '</p>' +
     '<p>' + course.completed.length + ' de ' + course.lessons.length + ' capítulos estudiados. Una pregunta por competencia. Puntaje mínimo de ' +
     course.passingScore + '/100.</p>' +
-    (complete ? '<button id="start-exam" class="primary">Realizar evaluación</button>' : '<p>Se habilita al completar las ' + course.lessons.length + ' competencias.</p>') +
+    (example ? '' : complete ? '<button id="start-exam" class="primary">Realizar evaluación</button>' :
+      '<p>Se habilita al completar las ' + course.lessons.length + ' competencias.</p>') +
     '<p class="feedback training-error" role="status" id="course-status"></p>' +
-    (course.attempts.length ? '<h3>Mis intentos</h3>' + table(['Fecha', 'Nota', 'Resultado'], course.attempts.map(item =>
-      row([readableDate(item.finishedAt), item.score + '/100', item.passed ? 'Aprobado' : 'No aprobado']))) : '') + '</section>';
+    evaluationAttempts(course.attempts) + '</section>';
+}
+
+function evaluationAttempts(attempts) {
+  return attempts.length ? '<h3>Mis intentos</h3>' + table(['Fecha', 'Nota', 'Resultado'], attempts.map(item =>
+    row([readableDate(item.finishedAt), item.score + '/100', item.passed ? 'Aprobado' : 'No aprobado']))) : '';
+}
+
+function moduleEvaluation(manual, completed, passingScore) {
+  const studyCount = manual.chapters.filter(chapter => completed.includes(chapter.id)).length;
+  const ready = studyCount === manual.chapters.length;
+  return '<div class="breadcrumb"><a href="#biblioteca">Biblioteca</a> / <a href="' + libraryView.manualLink(manual.code) +
+    '">Módulo</a> / Evaluación</div><section class="panel module-assessment"><span class="eyebrow">EVALUACIÓN DEL MÓDULO</span><h1>' +
+    safe(manual.title) + '</h1><p>' + manual.assessment.questionCount + ' preguntas · Aprobación ' + passingScore + '/100</p>' +
+    libraryView.bar(studyCount, manual.chapters.length, 'Capítulos estudiados del módulo') +
+    '<p>' + studyCount + ' de ' + manual.chapters.length + ' capítulos estudiados.</p>' +
+    (ready ? '<button class="primary" data-module-exam="' + safe(manual.code) + '">Realizar evaluación del módulo</button>' :
+      '<p>Completa los capítulos de este módulo para habilitar la evaluación.</p>' +
+        libraryView.btn('Continuar el módulo', libraryView.manualLink(manual.code), 'primary')) +
+    '<p class="feedback training-error" role="status"></p>' + evaluationAttempts(manual.assessment.attempts) + '</section>';
 }
 
 function modulePage(manual, completed) {
@@ -102,7 +140,7 @@ function modulePage(manual, completed) {
   show(libraryView.moduleHeader(manual, chapterLink(manual.code, next < 0 ? 1 : next + 1),
     next > 0 ? 'Continuar estudio' : 'Abrir capítulos') +
     '<section class="panel"><div class="row"><div><h2>Capítulos</h2><p>' + manual.chapters.length + ' de estudio</p></div>' +
-    (completed ? libraryView.btn('Evaluación del curso', '#evaluacion') : '') + '</div>' +
+    (manual.assessment ? libraryView.btn('Evaluación del módulo', moduleEvaluationLink(manual.code), 'primary') : '') + '</div>' +
     (completed ? libraryView.bar(manual.chapters.filter(chapter => completed.includes(chapter.id)).length, manual.chapters.length, 'Progreso del procedimiento') : '') +
     '<ol class="chapter-list">' + manual.chapters.map((chapter, index) => '<li><a href="' + chapterLink(manual.code, index + 1) + '"><span>' +
       safe(chapter.title) + '</span><small>' + (completed?.includes(chapter.id) ? 'Estudiado · ' : '') + 'p. ' + chapter.page + '</small></a></li>').join('') +
@@ -120,8 +158,9 @@ function chapterPage(manual, index, completed) {
     '<section class="panel row chapter-nav">' +
     libraryView.btn(index > 1 ? '← Capítulo anterior' : '← Procedimiento', index > 1 ? chapterLink(manual.code, index - 1) : libraryView.manualLink(manual.code)) +
     (completed && !read ? '<form data-study="' + chapter.id + '"><button class="primary">Marcar como estudiado</button><p class="feedback training-error" role="status"></p></form>' : '') +
-    libraryView.btn(index < manual.chapters.length ? 'Siguiente capítulo →' : 'Volver al procedimiento',
-      index < manual.chapters.length ? chapterLink(manual.code, index + 1) : libraryView.manualLink(manual.code)) + '</section>');
+    (index < manual.chapters.length ? libraryView.btn('Siguiente capítulo →', chapterLink(manual.code, index + 1)) :
+      manual.assessment ? libraryView.btn('Evaluación del módulo →', moduleEvaluationLink(manual.code)) :
+        libraryView.btn('Volver al procedimiento', libraryView.manualLink(manual.code))) + '</section>');
 }
 
 function renderStudy() {
@@ -129,7 +168,11 @@ function renderStudy() {
   const completed = course.completed || null;
   const modules = course.documents.map(document => {
     const chapters = course.lessons.filter(chapter => chapter.code === document.code);
-    return { ...document, chapters, itemCount: chapters.length };
+    const assessment = course.moduleExams?.[document.code];
+    const state = assessment?.attempts.some(attempt => attempt.passed) ? 'Aprobado' :
+      completed && chapters.every(chapter => completed.includes(chapter.id)) ? 'Disponible' : 'Pendiente de estudio';
+    return { ...document, chapters, itemCount: chapters.length, assessment,
+      evaluation: assessment ? { href: moduleEvaluationLink(document.code), state } : undefined };
   });
   const [section, code, chapter] = location.hash.slice(1).split('/');
   const manual = modules.find(candidate => candidate.code === code);
@@ -141,6 +184,7 @@ function renderStudy() {
   if (section === 'evaluacion' && completed) {
     return show('<div class="breadcrumb"><a href="#biblioteca">Biblioteca</a> / Evaluación</div>' + evaluationPanel(course));
   }
+  if (section === 'evaluacion-modulo' && manual?.assessment) return show(moduleEvaluation(manual, completed, course.passingScore));
   if (section === 'trazabilidad') {
     const list = manual ? [manual] : modules;
     return show('<section class="panel"><h1>Matriz de trazabilidad</h1><p><a href="#biblioteca">Volver a la biblioteca</a></p>' +
@@ -160,7 +204,7 @@ function renderStudy() {
 
 function renderCourse(course) {
   studyCourse = course;
-  document.title = course.libraryTitle + ' | Academia Técnica de Envasado';
+  document.title = course.libraryTitle + ' | ' + siteName;
   const brand = document.getElementById('washer-brand');
   brand.textContent = course.libraryTitle;
   const equipmentMenu = document.getElementById('washer-menu');
@@ -174,27 +218,50 @@ function renderCourse(course) {
 }
 
 function renderExam(exam) {
-  examId = exam.id;
-  show('<section class="panel"><h1>Evaluación · ' + safe(studyCourse.libraryTitle) + '</h1><form id="exam" class="training-exam">' +
+  activeExam = exam;
+  const manual = studyCourse.documents.find(document => document.code === exam.module);
+  show('<section class="panel"><span class="eyebrow">' + (manual ? 'EVALUACIÓN DEL MÓDULO' : 'EVALUACIÓN FINAL') + '</span><h1>' +
+    safe(manual?.title || studyCourse.libraryTitle) + '</h1><button id="return-course" type="button">Volver a la evaluación</button>' +
+    '<form id="exam" class="training-exam">' +
     exam.questions.map((question, index) => '<fieldset><legend>' + (index + 1) + '. ' + safe(question.prompt) + '</legend>' +
       question.options.map((option, position) => '<label class="radio-choice"><input type="radio" name="q' + index + '" value="' + position +
         '" required><span>' + safe(option) + '</span></label>').join('') + '</fieldset>').join('') +
     '<p class="feedback training-error" role="status"></p><button class="primary">Enviar evaluación</button></form></section>');
 }
 
-function renderResult(attempt) {
+function evaluationOutcome(attempt, heading) {
   const wrong = attempt.answers.filter(answer => !answer.correct);
-  show('<section class="panel"><h1>' + (attempt.passed ? 'Aprobado' : 'No aprobado') + '</h1><p class="score">' + attempt.score + '<small>/100</small></p>' +
+  return '<' + heading + '>' + (attempt.passed ? 'Aprobado' : 'No aprobado') + '</' + heading + '><p class="score">' + attempt.score + '<small>/100</small></p>' +
     '<p>' + attempt.correct + ' de ' + attempt.answers.length + ' respuestas correctas.</p>' +
-    (wrong.length ? '<h2>Temas para reforzar</h2><ul class="training-docs">' + wrong.map(answer => '<li><strong>' + safe(answer.title) +
+    (wrong.length ? '<p><strong>Temas para reforzar</strong></p><ul class="training-docs">' + wrong.map(answer => '<li><strong>' + safe(answer.title) +
       '</strong> · ' + safe(answer.expected) + ' · ' + safe(answer.code) + ', p. ' + answer.page +
-      '</li>').join('') + '</ul>' : '') +
-    '<button id="return-course" class="primary">Volver al curso</button><p class="feedback training-error" role="status"></p></section>');
+      '</li>').join('') + '</ul>' : '');
+}
+
+function renderResult(attempt) {
+  show('<section class="panel">' + evaluationOutcome(attempt, 'h1') +
+    '<button id="return-course" class="primary">' + (activeExam?.module ? 'Volver a la evaluación del módulo' : 'Volver al curso') +
+    '</button><p class="feedback training-error" role="status"></p></section>');
+}
+
+function studentExample({ course, result }) {
+  return '<section class="panel admin-view" id="view-participante"><div class="dashboard-heading"><div>' +
+    '<h2>Vista del estudiante</h2><p>' + safe(course.title) + '</p></div></div><div class="example-student-grid">' +
+    evaluationPanel(course, true) + '<section class="panel example-score"><h2>Resultado de la evaluación final</h2>' +
+    evaluationOutcome(result, 'h3') + '</section></div><h3>Evaluaciones por módulo</h3>' +
+    table(['Módulo', 'Preguntas', 'Nota', 'Resultado'], course.documents.map(document => {
+      const exam = course.moduleExams[document.code];
+      const last = exam.attempts.at(-1);
+      return row([document.title, exam.questionCount, last ? last.score + '/100' : '—',
+        last ? last.passed ? 'Aprobado' : 'No aprobado' : 'Pendiente']);
+    })) + '</section>';
 }
 
 async function adminLogin(message = '') {
   const accounts = await authRequest('cuentas');
-  show('<section class="panel narrow"><h1>Iniciar sesión</h1><p>Selecciona tu cuenta administrativa para abrir el panel.</p>' +
+  document.title = 'Administrador | ' + siteName;
+  show('<section class="entry-card access-form">' + accessHeader('/administracion/') +
+    '<h1>Acceso de administrador</h1>' +
     '<form id="admin-login"><label>Administrador<select name="account" autocomplete="username" required><option value="">Selecciona tu cuenta</option>' +
     accounts.map(account => '<option value="' + safe(account.id) + '">' + safe(account.name) + '</option>').join('') +
     '</select></label><label>Contraseña<input name="password" type="password" maxlength="256" autocomplete="current-password" required></label>' +
@@ -204,41 +271,156 @@ async function adminLogin(message = '') {
 
 function renderAdmin(data) {
   adminData = data;
+  document.title = (exampleMode ? 'Ejemplo de Administración' : 'Administración') + ' | ' + siteName;
   show('<section class="panel admin-top"><div class="row"><div><h1>Administración</h1><p>' + safe(adminSession.person.name) +
-    '</p></div><button type="button" id="admin-logout">Cerrar sesión</button></div>' +
+    '</p></div><div class="actions">' + (exampleMode ?
+      '<a class="btn" href="/administracion/#resumen">Volver a datos reales</a>' :
+      '<a class="btn" href="/administracion/?vista=ejemplo#resumen">Ver ejemplo</a>') +
+    '<button type="button" id="admin-logout">Cerrar sesión</button></div></div>' +
     '<nav class="admin-navigation" aria-label="Secciones de Administración">' + sections.map(([id, label]) =>
       '<a href="#' + id + '">' + label + '</a>').join('') + '</nav></section>' +
-    '<section class="panel admin-view" id="view-resumen"><h2>Resumen</h2><div id="admin-summary"></div>' +
-    '<div class="actions"><a class="btn primary" href="#ensenanzas">Revisar enseñanzas</a><a class="btn" href="#preparar">Preparar enseñanza</a><a class="btn" href="#evaluaciones">Ver evaluaciones</a></div></section>' +
-    '<section class="panel admin-view" id="view-ensenanzas"><h2>Enseñanzas disponibles</h2>' + teachingCatalog(data) + '</section>' +
-    '<section class="panel admin-view" id="view-preparar"><h2>Preparar enseñanza</h2><form id="assign">' +
+    (exampleMode ? '<section class="example-banner" aria-label="Modo de ejemplo"><div><strong>Modo de ejemplo</strong>' +
+      '<p>Las asignaciones, cuentas y resultados de muestra son ficticios.</p></div>' +
+      '<a class="btn primary" href="#participante">Ver como estudiante</a></section>' : '') +
+    '<section class="panel admin-view" id="view-resumen"><div class="dashboard-heading"><div><h2>Resumen de cumplimiento</h2>' +
+    '<p>Seguimiento de asignaciones, avance y evaluaciones.</p></div><a class="btn primary" href="#preparar">Preparar enseñanza</a></div>' +
+    '<label class="dashboard-filter">Área<select id="dashboard-scope"><option value="">Todas las áreas</option>' +
+    areaOptions(data) + '</select></label><div id="admin-summary"></div></section>' +
+    '<section class="panel admin-view" id="view-ensenanzas"><div class="dashboard-heading"><div><h2>Enseñanzas</h2>' +
+    '<p>Consulta el contenido y asigna una capacitación.</p></div></div>' + teachingCatalog(data) + '</section>' +
+    '<section class="panel admin-view" id="view-preparar"><div class="dashboard-heading"><div><h2>Preparar enseñanza</h2>' +
+    '<p>Selecciona un curso y genera un código individual de acceso.</p></div></div><form id="assign" class="assignment-form">' +
+    '<div class="assignment-fields"><fieldset><legend>Curso</legend>' +
     '<label>Curso completo<select name="course" required>' + data.catalog.map(course => '<option value="' + safe(course.id) + '">' +
-      safe(course.title) + ' · ' + course.lessons + ' competencias</option>').join('') + '</select></label>' +
-    '<details class="training-reference"><summary>Revisar lo que vas a asignar</summary><div id="assignment-preview"></div></details>' +
-    '<div class="training-data">' +
-    '<label>Nombre completo<input name="name" maxlength="100" required></label>' +
-    '<label>Cédula<input name="cedula" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" required></label>' +
-    '<label>Perfil<select name="type" required><option value="operario">Operario CN</option><option value="contratista">Contratista</option></select></label>' +
-    '<label>Código SHART<input name="shart" maxlength="40" required></label></div>' +
-    '<p>La asignación incluye el curso completo y su evaluación.</p><button class="primary">Asignar y generar código</button>' +
-    '<p class="feedback training-error" role="status"></p></form><div id="code-output"></div></section>' +
+      safe(course.title) + '</option>').join('') + '</select></label>' +
+    '<details class="training-reference"><summary>Revisar contenido y evaluación</summary><div id="assignment-preview"></div></details></fieldset>' +
+    '<fieldset><legend>Datos del participante</legend><div class="training-data">' +
+    '<label>Nombre completo<input name="name" autocomplete="off" maxlength="100" required></label>' +
+    '<label>Cédula<input name="cedula" autocomplete="off" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" required></label>' +
+    '<label>Perfil<select name="type" required>' + profileOptions + '</select></label>' +
+    '<label id="assignment-shart">Código SHART<input name="shart" autocomplete="off" maxlength="40" required></label></div></fieldset></div>' +
+    '<p class="feedback training-error" role="status"></p><button class="primary">' +
+    (exampleMode ? 'Simular asignación' : 'Asignar y generar código') + '</button>' +
+    '</form><div id="code-output"></div></section>' +
     '<section class="panel admin-view" id="view-asignaciones"><h2>Asignaciones</h2><label>Filtrar por perfil<select id="profile-filter"><option value="">Todos</option>' +
-    '<option value="operario">Operarios CN</option><option value="contratista">Contratistas</option></select></label><p class="feedback" role="status"></p><div id="assignments"></div><div id="replacement-code"></div></section>' +
+    profileOptions + '</select></label><p class="feedback" role="status"></p><div id="assignments"></div><div id="replacement-code"></div></section>' +
     '<section class="panel admin-view" id="view-evaluaciones"><h2>Evaluaciones registradas</h2>' +
-    '<p><a href="/l6/#admin">Detalle Llenadora L6</a> · <a href="/l7/#admin">Detalle Llenadora L7</a></p>' +
+    (exampleMode ? '' : '<p><a href="/l6/#admin">Detalle Llenadora L6</a> · <a href="/l7/#admin">Detalle Llenadora L7</a></p>') +
     '<div class="training-data"><label>Filtrar por sección<select id="history-filter"><option value="">Todas</option>' +
-    [...new Set([...data.catalog.map(course => course.scope), ...data.libraries.map(library => library.title)])].map(scope =>
-      '<option value="' + safe(scope) + '">' + safe(scope) + '</option>').join('') + '</select></label>' +
+    areaOptions(data) + '</select></label>' +
     '<label>Buscar persona, identificador o evaluación<input id="history-search" type="search"></label></div><div id="history"></div></section>' +
     '<section class="panel admin-view" id="view-cuentas"><h2>Administradores</h2>' +
-    table(['Nombre', 'Estado'], adminSession.accounts.map(account => row([account.name, account.active ? 'Activa' : 'Contraseña pendiente']))) + '</section>');
+    table(['Nombre', 'Estado'], (exampleMode ? data.accounts : adminSession.accounts).map(account => row([account.name,
+      account.active ? 'Activa' : 'Contraseña pendiente']))) + '</section>' +
+    (exampleMode ? studentExample(data.student) : '') +
+    '<dialog id="teaching-dialog" aria-labelledby="teaching-dialog-title"><div id="teaching-details"></div></dialog>');
+  renderDashboard();
   showTables();
+  const form = document.getElementById('assign');
+  if (exampleMode) {
+    form.elements.course.value = data.student.courseId;
+    form.elements.name.value = data.student.course.name;
+    form.elements.cedula.value = '9999999299';
+    form.elements.type.value = 'colaborador';
+  }
+  updateAssignmentProfile(form);
   refreshAssignmentPreview();
   selectAdminView();
 }
 
+function areaOptions(data) {
+  return [...new Set([...data.catalog.map(course => course.scope), ...data.libraries.map(library => library.title)])]
+    .map(scope => '<option value="' + safe(scope) + '">' + safe(scope) + '</option>').join('');
+}
+
+const assignmentStates = [
+  { label: 'Aprobadas', singular: 'Aprobado', color: '#147264', test: item => item.attempts.some(attempt => attempt.passed) },
+  { label: 'Sin aprobar', singular: 'No aprobado', color: '#af5a37', test: item => item.attempts.length > 0 },
+  { label: 'Listas para evaluar', singular: 'Pendiente de evaluación', color: '#315ea1', test: item => item.completed === item.total },
+  { label: 'En curso', color: '#8b681e', test: item => Boolean(item.openedAt) },
+  { label: 'Sin ingresar', color: '#627584', test: () => true }
+];
+const assignmentState = item => assignmentStates.find(state => state.test(item));
+const percentage = (count, total) => total ? Math.round(count * 100 / total) : 0;
+
+function activityChart(attempts) {
+  const timeZone = 'America/Guayaquil';
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone });
+  const shortDay = new Intl.DateTimeFormat('es-EC', { day: 'numeric', month: 'short', timeZone });
+  const now = Date.now();
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(now - (6 - index) * 86400000);
+    return { key: day.format(date), label: shortDay.format(date), count: 0 };
+  });
+  for (const attempt of attempts) {
+    const date = new Date(attempt.date);
+    if (!Number.isFinite(date.getTime())) continue;
+    const bucket = days.find(item => item.key === day.format(date));
+    if (bucket) bucket.count++;
+  }
+  const maximum = Math.max(1, ...days.map(item => item.count));
+  return '<section class="dashboard-card"><h3>Actividad de evaluación</h3><p>Intentos registrados en los últimos 7 días</p>' +
+    '<ol class="activity-chart">' + days.map(({ label, count }) => '<li><span class="activity-value">' + count +
+      '</span><span class="activity-track" aria-hidden="true"><span style="--height:' + percentage(count, maximum) +
+      '%"></span></span><span class="activity-day">' + safe(label) + '</span></li>').join('') +
+    '</ol><a class="dashboard-link" href="#evaluaciones">Ver evaluaciones</a></section>';
+}
+
+function renderDashboard() {
+  const area = document.getElementById('dashboard-scope').value;
+  const assignments = adminData.assignments.filter(item => !area || item.scope === area);
+  const attempts = evaluationHistory().filter(item => !area || item.scope === area);
+  const states = assignmentStates.map(state => ({ ...state, count: 0 }));
+  const byCourse = new Map();
+  for (const item of assignments) {
+    const state = assignmentState(item);
+    states[assignmentStates.indexOf(state)].count++;
+    const course = byCourse.get(item.course) || { total: 0, passed: 0 };
+    course.total++;
+    if (state === assignmentStates[0]) course.passed++;
+    byCourse.set(item.course, course);
+  }
+  const total = assignments.length;
+  const passed = states[0].count;
+  const finished = assignments.filter(item => item.completed === item.total).length;
+  let boundary = 0;
+  const segments = states.filter(state => state.count).map(state => {
+    const start = boundary;
+    boundary += state.count;
+    return state.color + ' ' + (start * 100 / total) + '% ' + (boundary * 100 / total) + '%';
+  });
+  const metrics = [
+    ['Asignaciones', total, states.at(-1).count + ' pendientes de ingreso'],
+    ['Cumplimiento', total ? percentage(passed, total) + '%' : '—', passed + ' de ' + total + ' con evaluación final aprobada'],
+    ['Estudio completo', finished, 'Finalizaron todas las clases'],
+    ['Intentos registrados', attempts.length, 'Incluye el historial de evaluaciones']
+  ];
+  const summary = document.getElementById('admin-summary');
+  summary.innerHTML = '<dl class="dashboard-metrics">' + metrics.map(([label, value, hint], index) =>
+    '<div class="dashboard-metric' + (index === 1 ? ' dashboard-metric-featured' : '') + '"><dt>' + label +
+    '</dt><dd>' + value + '</dd><small>' + hint + '</small></div>').join('') + '</dl>' +
+    '<div class="dashboard-charts"><section class="dashboard-card"><h3>Estado de las asignaciones</h3>' +
+    '<p>Distribución según el avance y los resultados.</p><div class="status-chart"><div class="status-ring" style="--segments:' +
+    (segments.join(', ') || '#dce7e2 0% 100%') + '"><div><strong>' + total + '</strong><span>Total</span></div></div><ul>' +
+    states.map(state => '<li><span class="status-dot" style="--status-color:' + state.color + '"></span><span>' +
+      state.label + '</span><strong>' + state.count + '</strong></li>').join('') +
+    '</ul></div><a class="dashboard-link" href="#asignaciones">Ver asignaciones</a></section>' +
+    activityChart(attempts) + '</div>' +
+    '<section class="dashboard-card course-compliance"><h3>Cumplimiento por curso</h3><p>Asignaciones con evaluación aprobada.</p>' +
+    (byCourse.size ? '<ul>' + [...byCourse].sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0], 'es')).map(([title, course]) =>
+      '<li><div><strong>' + safe(title) + '</strong><span>' + course.passed + ' de ' + course.total + ' aprobadas</span></div>' +
+      '<div class="course-meter" aria-hidden="true"><span style="--width:' + percentage(course.passed, course.total) + '%"></span></div>' +
+      '<strong>' + percentage(course.passed, course.total) + '%</strong></li>').join('') + '</ul>' :
+      '<div class="dashboard-empty">Aquí verás el cumplimiento cuando registres asignaciones en esta área.</div>') + '</section>';
+}
+
+function teachingMeta(course) {
+  const count = (items, noun) => items.length + ' ' + noun + (items.length === 1 ? '' : 's');
+  return count(course.lessons, 'clase') + ' · ' + count(course.documents, 'documento');
+}
+
 function coursePreview(course) {
-  return '<p>' + course.lessons.length + ' competencias · ' + course.documents.length + ' PDF · Aprobación ' + course.passingScore + '/100.</p>' +
+  return '<p class="teaching-meta">' + teachingMeta(course) + ' · Aprobación ' + course.passingScore + '/100</p>' +
     '<p>' + safe(course.sourceContext || 'Los PDF identifican equipos de ' + course.sourceLine + '.') + '</p>' +
     '<details class="training-item"><summary>Competencias y contenido de estudio</summary><ol>' +
     course.lessons.map(lesson => '<li><strong>' + safe(lesson.title) + '</strong><p>' + safe(lesson.study) + '</p>' +
@@ -246,23 +428,71 @@ function coursePreview(course) {
     '</ol></details><details class="training-item"><summary>Documentos de referencia</summary><ul>' +
     course.documents.map(document => '<li><a href="' + sourceLink(document.code) + '" target="_blank" rel="noopener">' +
       safe(document.filename) + '</a> · ' + document.pages + ' páginas</li>').join('') +
-    '</ul></details><details class="training-item"><summary>Preguntas de la evaluación</summary><ol>' +
+    '</ul></details><details class="training-item"><summary>Evaluaciones por módulo</summary>' +
+    (course.moduleExams || []).map(exam => '<details class="training-item"><summary>' + safe(exam.title) + ' · ' +
+      exam.questions.length + ' preguntas</summary><ol>' + exam.questions.map(question => '<li>' + safe(question.prompt) +
+        '<br><small>Respuesta correcta · ' + safe(question.answer) + '</small></li>').join('') + '</ol></details>').join('') +
+    '</details><details class="training-item"><summary>Preguntas de la evaluación final</summary><ol>' +
     course.lessons.map(lesson => '<li>' + safe(lesson.prompt) + '<br><small>Respuesta correcta · ' + safe(lesson.answer) + '</small></li>').join('') +
     '</ol></details>';
 }
 
 function teachingCatalog(data) {
-  const assigned = data.teaching.map(course => '<article class="training-preview"><h3>' + safe(course.title) + '</h3>' +
-    '<p><a href="' + safe(course.libraryPath) + '">Ver las clases en la biblioteca</a></p>' + coursePreview(course) +
-    '<p><a href="#preparar" data-prepare-course="' + safe(course.id) + '">Asignar este curso</a></p></article>');
-  const libraries = data.libraries.map(library => '<details class="training-item"><summary>' + safe(library.title) +
-    ' · ' + library.modules.length + ' módulos de biblioteca</summary><p><a href="' + safe(library.trace) +
-    '">Matriz de trazabilidad</a></p><ul class="training-docs">' +
-    library.modules.map(module => '<li><a href="' + safe(module.href) + '">' + safe(module.title) + '</a> · ' + module.chapters +
-      ' capítulos · ' + module.questions + ' preguntas' + (module.documents.length ? '<ul>' +
-        module.documents.map(reference => '<li><a href="' + safe(reference.href) + '" target="_blank" rel="noopener">' +
-          safe(reference.title) + '</a></li>').join('') + '</ul>' : '') + '</li>').join('') + '</ul></details>');
-  return assigned.concat(libraries).join('');
+  const assigned = data.teaching.map((course, index) =>
+    '<article class="teaching-card" data-teaching-area="' + safe(course.scope) + '" data-teaching-text="' +
+      safe([course.title, course.scope, ...course.documents.map(document => document.code)].join(' ')) + '">' +
+      '<span class="teaching-area">' + safe(course.scope) + '</span><h4>' + safe(course.title) + '</h4>' +
+      '<p class="teaching-meta">' + teachingMeta(course) + '</p>' +
+      '<div class="teaching-actions"><button type="button" data-teaching-kind="teaching" data-teaching-index="' + index + '">Ver contenido</button>' +
+      '<a class="btn primary" href="#preparar" data-prepare-course="' + safe(course.id) + '">Asignar curso</a></div></article>');
+  const libraries = data.libraries.map((library, index) =>
+    '<article class="teaching-card" data-teaching-area="' + safe(library.title) + '" data-teaching-text="' +
+    safe([library.title, ...library.modules.flatMap(module => [module.code, module.title])].join(' ')) + '">' +
+    '<h4>' + safe(library.title) + '</h4><p class="teaching-meta">' + library.modules.length + ' procedimientos</p>' +
+    '<div class="teaching-actions"><button type="button" data-teaching-kind="libraries" data-teaching-index="' + index + '">Ver procedimientos</button>' +
+    '<a class="btn primary" href="' + safe(library.href) + '">Abrir biblioteca</a></div></article>');
+  return '<div class="teaching-filters"><label>Buscar enseñanza<input type="search" id="teaching-search" placeholder="Nombre o código del procedimiento"></label>' +
+    '<label>Área<select id="teaching-area"><option value="">Todas las áreas</option>' + areaOptions(data) + '</select></label></div>' +
+    '<p id="teaching-empty" class="dashboard-empty" role="status" hidden>Sin coincidencias. Ajusta la búsqueda o el área.</p>' +
+    '<section data-teaching-group><h3>Cursos asignables</h3><div class="teaching-grid">' + assigned.join('') + '</div></section>' +
+    '<section data-teaching-group><h3>Bibliotecas de consulta</h3><div class="teaching-grid">' + libraries.join('') + '</div></section>';
+}
+
+function filterTeaching() {
+  const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  const query = normalize(document.getElementById('teaching-search').value);
+  const area = document.getElementById('teaching-area').value;
+  for (const card of app.querySelectorAll('.teaching-card')) {
+    card.hidden = Boolean(area && card.dataset.teachingArea !== area) || !normalize(card.dataset.teachingText).includes(query);
+  }
+  for (const group of app.querySelectorAll('[data-teaching-group]')) group.hidden = !group.querySelector('.teaching-card:not([hidden])');
+  document.getElementById('teaching-empty').hidden = Boolean(app.querySelector('.teaching-card:not([hidden])'));
+}
+
+function openTeaching(button) {
+  const isCourse = button.dataset.teachingKind === 'teaching';
+  const entry = adminData[button.dataset.teachingKind][Number(button.dataset.teachingIndex)];
+  const actions = isCourse ?
+    '<a class="btn" href="' + safe(entry.libraryPath) + '">Abrir clases</a><a class="btn primary" href="#preparar" data-prepare-course="' + safe(entry.id) + '">Asignar curso</a>' :
+    '<a class="btn primary" href="' + safe(entry.href) + '">Abrir biblioteca</a><a class="btn" href="' + safe(entry.trace) + '">Ver trazabilidad</a>';
+  const content = isCourse ? coursePreview(entry) : '<ul class="teaching-procedures">' + entry.modules.map(module =>
+    '<li><a href="' + safe(module.href) + '"><strong>' + safe(module.title) + '</strong></a><p class="teaching-meta">' +
+    module.chapters + ' capítulos · ' + module.questions + ' preguntas</p>' + module.documents.map(reference =>
+      '<a class="teaching-reference-link" href="' + safe(reference.href) + '" target="_blank" rel="noopener">' +
+      safe(reference.title) + '</a>').join('') + '</li>').join('') + '</ul>';
+  document.getElementById('teaching-details').innerHTML = '<div class="teaching-dialog-header"><h2 id="teaching-dialog-title">' +
+    safe(entry.title) + '</h2><button type="button" data-close-teaching>Cerrar</button></div><div class="teaching-actions">' +
+    actions + '</div>' + content;
+  document.getElementById('teaching-dialog').showModal();
+}
+
+function updateAssignmentProfile(form) {
+  const shart = form.elements.shart;
+  const isCN = form.elements.type.value === 'operario';
+  document.getElementById('assignment-shart').hidden = !isCN;
+  shart.disabled = !isCN;
+  shart.required = isCN;
+  if (!isCN) shart.value = '';
 }
 
 function refreshAssignmentPreview() {
@@ -284,27 +514,31 @@ function showTables() {
   const selectedProfile = document.getElementById('profile-filter').value;
   const scope = document.getElementById('history-filter').value;
   const search = document.getElementById('history-search').value.trim().toLowerCase();
-  document.getElementById('admin-summary').innerHTML = '<dl class="training-data admin-metrics">' + [
-    ['Asignaciones', adminData.assignments.length], ['Pendientes de ingreso', adminData.assignments.filter(item => !item.openedAt).length],
-    ['Intentos registrados', adminData.history.length + adminData.assignments.reduce((total, item) => total + item.attempts.length, 0)]
-  ].map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>').join('') + '</dl>';
   const assignments = adminData.assignments.filter(item => !selectedProfile || item.type === selectedProfile);
   document.getElementById('assignments').innerHTML = table(['Participante', 'Perfil', 'Cédula', 'SHART', 'Curso', 'Avance', 'Estado', 'Acceso'],
-    assignments.map(item => row([
-      item.name, typeLabel(item.type), '••••' + item.identityTail, item.shart, item.course, item.completed + '/' + item.total,
-      item.attempts.some(attempt => attempt.passed) ? 'Aprobado' : item.attempts.length ? 'No aprobado' : item.openedAt ? 'En curso' : 'Sin ingresar'
-    ]).replace('</tr>', '<td><button type="button" data-code="' + safe(item.id) + '">Generar nuevo código</button></td></tr>')));
-  const courseHistory = adminData.assignments.flatMap(item => item.attempts.map(attempt => ({
-    ...attempt, scope: item.scope, name: item.name, identifier: item.shart || '••••' + item.identityTail,
-    title: item.course, date: attempt.finishedAt, seconds: Math.max(0, Math.round((new Date(attempt.finishedAt) - new Date(attempt.startedAt)) / 1000))
-  })));
-  const history = [...courseHistory, ...adminData.history].filter(item => (!scope || item.scope === scope) &&
+    assignments.map(item => {
+      const state = assignmentState(item);
+      return row([
+        item.name, typeLabel(item.type), '••••' + item.identityTail, item.shart, item.course, item.completed + '/' + item.total,
+        state.singular || state.label
+      ]).replace('</tr>', '<td><button type="button" data-code="' + safe(item.id) + '">' +
+        (exampleMode ? 'Ver código de muestra' : 'Generar nuevo código') + '</button></td></tr>');
+    }));
+  const history = evaluationHistory().filter(item => (!scope || item.scope === scope) &&
     [item.name, item.identifier, item.title].some(value => String(value ?? '').toLowerCase().includes(search)))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   document.getElementById('history').innerHTML = table(['Sección', 'Participante', 'Identificador', 'Evaluación', 'Fecha', 'Duración', 'Nota', 'Resultado', 'Respuestas'],
     history.map(item => row([item.scope, item.name, item.identifier, item.title, readableDate(item.date),
-      Number.isFinite(item.seconds) ? item.seconds + ' s' : '—', item.score + '/100', item.score >= 70 ? 'Aprobado' : 'No aprobado'])
+      Number.isFinite(item.seconds) ? item.seconds + ' s' : '—', item.score + '/100', (item.passed ?? item.score >= 70) ? 'Aprobado' : 'No aprobado'])
       .replace('</tr>', '<td>' + attemptDetails(item.answers) + '</td></tr>')));
+}
+
+function evaluationHistory() {
+  return [...adminData.assignments.flatMap(item => [...item.attempts, ...(item.moduleAttempts || [])].map(attempt => ({
+    ...attempt, scope: item.scope, name: item.name, identifier: item.shart || '••••' + item.identityTail,
+    title: attempt.moduleTitle ? item.course + ' · Módulo: ' + attempt.moduleTitle : item.course,
+    date: attempt.finishedAt, seconds: Math.max(0, Math.round((new Date(attempt.finishedAt) - new Date(attempt.startedAt)) / 1000))
+  }))), ...adminData.history];
 }
 
 function attemptDetails(answers) {
@@ -317,6 +551,11 @@ function attemptDetails(answers) {
 
 function showCode(result, target = 'code-output') {
   const output = document.getElementById(target);
+  if (exampleMode) {
+    output.innerHTML = '<div class="code-output" role="status"><strong>Código de muestra</strong>' +
+      '<p>DEMO-1234 · Este código es ilustrativo y no permite iniciar sesión.</p></div>';
+    return;
+  }
   output.innerHTML = '<div class="code-output"><label>Código de acceso<input readonly value="' +
     safe(result.code) + '"></label><button type="button" data-copy-code>Copiar código</button><p class="feedback" role="status"></p></div>';
   output.querySelector('input').focus();
@@ -328,7 +567,7 @@ async function route() {
     if (adminPage) {
       if (adminData && app.querySelector('.admin-navigation')) return selectAdminView();
       adminSession = await authRequest('sesion');
-      renderAdmin(await request('admin'));
+      renderAdmin(await request(exampleMode ? 'admin/ejemplo' : 'admin'));
     } else if (studyCourse) {
       renderStudy();
     } else {
@@ -350,11 +589,14 @@ async function route() {
 
 app.addEventListener('change', event => {
   if (event.target.id === 'profile-filter' || event.target.id === 'history-filter') showTables();
-  if (event.target.matches('#assign [name="type"]')) event.target.form.elements.shart.required = event.target.value === 'operario';
+  if (event.target.id === 'dashboard-scope') renderDashboard();
+  if (event.target.id === 'teaching-area') filterTeaching();
+  if (event.target.matches('#assign [name="type"]')) updateAssignmentProfile(event.target.form);
   if (event.target.matches('#assign [name="course"]')) refreshAssignmentPreview();
 });
 app.addEventListener('input', event => {
   if (event.target.id === 'history-search') showTables();
+  if (event.target.id === 'teaching-search') filterTeaching();
 });
 
 app.addEventListener('submit', async event => {
@@ -371,12 +613,14 @@ app.addEventListener('submit', async event => {
       await route();
     }
     if (form.id === 'assign') {
+      if (exampleMode) return showCode();
       const result = await request('admin/assign', data);
       showCode(result);
       form.reset();
-      form.elements.shart.required = true;
+      updateAssignmentProfile(form);
       adminData = await request('admin');
       refreshAssignmentPreview();
+      renderDashboard();
       showTables();
     }
     if (form.dataset.study) {
@@ -385,7 +629,9 @@ app.addEventListener('submit', async event => {
     }
     if (form.id === 'exam') {
       const answers = Array.from(form.querySelectorAll('fieldset'), (_, index) => Number(data['q' + index]));
-      renderResult(await request('finish', { examId, answers }));
+      const result = await request('finish', { examId: activeExam.id, module: activeExam.module, answers });
+      studyCourse = await request('course');
+      renderResult(result);
     }
   } catch (error) {
     if (adminPage && error.status === 401 && form.id !== 'admin-login') {
@@ -398,6 +644,12 @@ app.addEventListener('submit', async event => {
 });
 
 app.addEventListener('click', async event => {
+  const teaching = event.target.closest('[data-teaching-kind]');
+  if (teaching) return openTeaching(teaching);
+  if (event.target.closest('[data-close-teaching]')) {
+    document.getElementById('teaching-dialog').close();
+    return;
+  }
   const practice = event.target.closest('[data-practice-choice]');
   if (practice) {
     const group = practice.closest('[data-practice]');
@@ -420,20 +672,23 @@ app.addEventListener('click', async event => {
   }
   const prepare = event.target.closest('[data-prepare-course]');
   if (prepare) {
+    document.getElementById('teaching-dialog').close();
     document.getElementById('assign').elements.course.value = prepare.dataset.prepareCourse;
     refreshAssignmentPreview();
     return;
   }
   const button = event.target.closest('button');
-  if (!button || !['leave', 'return-course', 'start-exam', 'admin-logout'].includes(button.id) && !button.matches('[data-copy-code], [data-code]')) return;
+  if (!button || !['leave', 'return-course', 'start-exam', 'admin-logout'].includes(button.id) &&
+      !button.matches('[data-copy-code], [data-code], [data-module-exam]')) return;
   button.disabled = true;
   try {
     if (button.id === 'leave') {
       await request('leave', {});
       studyCourse = null;
-      document.getElementById('washer-brand').textContent = 'Academia Técnica de Envasado';
+      activeExam = null;
+      document.getElementById('washer-brand').textContent = siteName;
       document.getElementById('washer-menu').hidden = true;
-      for (const link of document.querySelectorAll('[data-washer-nav]')) link.href = '/#bibliotecas';
+      for (const link of document.querySelectorAll('[data-washer-nav]')) link.href = '/bibliotecas/';
       history.replaceState(null, '', '/capacitacion/');
       enterPage();
     }
@@ -445,10 +700,13 @@ app.addEventListener('click', async event => {
       await adminLogin();
     }
     if (button.id === 'return-course') {
-      if (studyCourse && location.hash !== '#biblioteca') location.hash = '#biblioteca';
+      const target = activeExam?.module ? moduleEvaluationLink(activeExam.module) : '#biblioteca';
+      activeExam = null;
+      if (studyCourse && location.hash !== target) location.hash = target;
       else await route();
     }
     if (button.id === 'start-exam') renderExam(await request('exam', {}));
+    if (button.dataset.moduleExam) renderExam(await request('exam', { module: button.dataset.moduleExam }));
     if (button.hasAttribute('data-copy-code')) {
       const field = button.closest('.code-output').querySelector('input');
       field.select();
@@ -456,7 +714,10 @@ app.addEventListener('click', async event => {
       else if (!document.execCommand('copy')) throw Error('Selecciona el código y cópialo con Ctrl+C.');
       feedback(button.parentElement, 'Código copiado.');
     }
-    if (button.dataset.code) showCode(await request('admin/code', { id: button.dataset.code }), 'replacement-code');
+    if (button.dataset.code) {
+      const result = exampleMode ? undefined : await request('admin/code', { id: button.dataset.code });
+      showCode(result, 'replacement-code');
+    }
   } catch (error) {
     if (adminPage && error.status === 401) {
       adminData = null;

@@ -20,7 +20,7 @@ globalThis.AcademiaBiblioteca = (() => {
   function page({ manuals, title, description, example, extra = '' }) {
     const distinct = key => [...new Set(manuals.map(manual => manual[key] || 'Por confirmar'))].sort();
     const chapters = manuals.reduce((sum, manual) => sum + manual.chapters.length, 0);
-    return '<section class="hero"><div><span class="eyebrow">ACADEMIA TÉCNICA DE ENVASADO · V3.0</span><h1>' + esc(title) + '</h1>' +
+    return '<section class="hero"><div><span class="eyebrow">SOPORTE DE APRENDIZAJE TÉCNICO DE ENVASADO</span><h1>' + esc(title) + '</h1>' +
       '<p>' + esc(description) + '</p><a class="btn primary" href="#library-filters" data-library-focus>Buscar un procedimiento</a></div>' +
       '<aside class="hero-summary"><strong>' + manuals.length + '</strong><span>' +
       (manuals.length === 1 ? 'procedimiento' : 'procedimientos') + ' de estudio</span><strong>' +
@@ -57,7 +57,9 @@ globalThis.AcademiaBiblioteca = (() => {
           (done === null ? countLabel(manual.chapters.length, 'capítulos') : done + '/' + manual.chapters.length + ' capítulos estudiados') +
           ' · ' + esc(countLabel(manual.itemCount ?? manual.questions.length, itemLabel)) + '</small>' +
           (done === null ? '' : bar(done, manual.chapters.length, 'Capítulos estudiados')) +
-          '</div><a class="text-link" href="' + manualLink(manual.code) + '">Abrir procedimiento <span aria-hidden="true">→</span></a></article>';
+          '</div><a class="text-link" href="' + manualLink(manual.code) + '">Abrir procedimiento <span aria-hidden="true">→</span></a>' +
+          (manual.evaluation ? '<div class="module-card-evaluation">' + btn('Evaluación del módulo', manual.evaluation.href) +
+            '<small>' + esc(manual.evaluation.state) + '</small></div>' : '') + '</article>';
       }).join('') : '<p class="empty">No hay coincidencias con esos filtros.</p>';
     }
     form.addEventListener('input', refresh);

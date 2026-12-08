@@ -5,13 +5,15 @@
 - **Pasteurizadora** reúne la inspección integral de Línea 1, con siete clases interactivas basadas en el SWI-1013 y una evaluación por código.
 - **Herramientas** reúne los cursos de taladro, herramientas eléctricas, amoladora, fresadora y soldadura, asignables por separado.
 
-Desde la raíz ejecuta `npm.cmd start` en PowerShell. La [portada](http://localhost:3000/) reúne el acceso del participante, el inicio de sesión administrativo y la biblioteca. Desde allí puedes abrir [Llenadora L6](http://localhost:3000/l6/) o [Llenadora L7](http://localhost:3000/l7/). Ejecuta `npm.cmd test` para verificar el proyecto. Para consultar L6 sin servidor, abre `index.html` directamente en el navegador y elige **Llenadora L6**.
+Desde la raíz ejecuta `npm.cmd start` en PowerShell. La [portada](http://localhost:3000/) ofrece los accesos por código y de administrador. Las [bibliotecas de estudio](http://localhost:3000/bibliotecas/) tienen su propia página. Ejecuta `npm.cmd test` para verificar el proyecto. Para consultar Llenadora L6 sin servidor, abre `bibliotecas.html` directamente en el navegador y elige **Abrir L6**.
 
 Los archivos de resultados de L6 se conservan en `DATA_DIR`, y L7 guarda su historial en `DATA_DIR/l7`. Con la configuración local predeterminada, `DATA_DIR` es `Llenadora/Llenadora L6/data`.
 
 Las [clases de Lavadora](http://localhost:3000/lavadora/) están en la biblioteca común. Operarios y contratistas estudian la misma versión. En [Administración](http://localhost:3000/administracion/), **Preparar enseñanza** asigna el curso completo y genera un código individual. El participante utiliza [el acceso con código](http://localhost:3000/capacitacion/) para registrar su avance y rendir la evaluación. **Evaluaciones** reúne los intentos registrados de Lavadora L6, Llenadora L6 y Llenadora L7.
 
-En **Enseñanzas** puedes revisar los módulos de las bibliotecas de Llenadora L6 y L7 y abrir la vista previa del curso asignable de Lavadora. La misma vista previa aparece en **Preparar enseñanza**, antes de generar el código.
+En **Enseñanzas** puedes revisar las bibliotecas de Llenadora L6 y L7 y consultar las preguntas de los cursos asignables. Cada evaluación de módulo se habilita al marcar sus capítulos como estudiados. La evaluación final se habilita al completar todos los capítulos del curso.
+
+En **Administración → Ver ejemplo** puedes explorar las asignaciones y evaluaciones ficticias y el resultado de un estudiante. La demostración admite filtros y simulaciones de asignación sin guardar cambios en los registros reales.
 
 Los PDF originales y las reproducciones de páginas completas se consultan en **Administración → Enseñanzas** con una sesión administrativa. La biblioteca y el curso asignado muestran clases, figuras didácticas y actividades.
 

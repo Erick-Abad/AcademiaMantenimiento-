@@ -86,6 +86,32 @@ footer { text-align: center; color: var(--muted); padding: 1.3rem; font-size: .8
 .hero .eyebrow { color: var(--yellow); }
 .hero .primary { color: var(--ink); background: var(--yellow); border-color: var(--yellow); }
 .hero .primary:hover { background: #ffe299; }
+.entry-page, body:has(.access-form) {
+  background:
+    radial-gradient(ellipse at 50% 40%, #246b5b 0, transparent 65%),
+    linear-gradient(150deg, #101f2a, #102c31 62%, #174638);
+}
+.entry-page #app, #app:has(.access-form) {
+  display: grid; place-items: center; min-height: 100vh; min-height: 100svh;
+  max-width: none; padding: clamp(1rem, 4vw, 2.5rem);
+}
+.entry-card {
+  width: min(100%, 38rem); padding: clamp(1.35rem, 5vw, 3rem);
+  border: 1px solid #dcebe5; border-radius: clamp(1.1rem, 3vw, 1.65rem);
+  background: #fbfdfb; box-shadow: 0 24px 72px #0716105c;
+}
+.entry-home { text-align: center; }
+.entry-mark { display: block; margin: 0 auto 1.25rem; width: 4rem; height: 4rem; }
+.entry-home h1 { margin: 0; font-size: clamp(1.55rem, 4.9vw, 2.65rem); }
+.entry-home h1 span { display: block; color: #23634f; }
+.entry-home p { margin: 1.05rem 0 1.2rem; color: var(--muted); }
+.access-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.access-options .btn { min-height: 48px; text-align: center; }
+.entry-home .access-options .btn { min-height: 52px; }
+.entry-home .access-options .btn:not(.primary) { background: #f0f6f2; }
+.entry-home .access-options .btn:not(.primary):hover { background: #e0eee6; }
+.library-directory > h1 { margin-bottom: 1rem; }
+.library-directory .panel { margin: 0; }
 .hero-summary { align-self: stretch; display: flex; justify-content: center; flex-direction: column; padding: 1rem 1.5rem; border-left: 1px solid #ffffff4d; }
 .hero-summary strong { color: #fff; font-size: 2.3rem; font-variant-numeric: tabular-nums; }
 .hero-summary span { color: #d5e8e2; }
@@ -184,4 +210,8 @@ td:first-child { white-space: nowrap; }
   .site-header nav { gap: .65rem; }
   .site-header nav a, .equipment-menu summary { font-size: .8rem; }
   .metric-row { grid-template-columns: 108px minmax(0,1fr) 36px 29px; gap: .25rem; }
+}
+@media (max-width: 520px) {
+  .entry-home .access-options { grid-template-columns: 1fr; }
+  .entry-mark { width: 3.5rem; height: 3.5rem; margin-bottom: 1rem; }
 }

@@ -12,6 +12,12 @@ const l7Root = path.resolve(root, '../Llenadora L7');
 const trainingRoot = path.resolve(root, '../../Lavadora');
 const dataDirectory = process.env.DATA_DIR || path.join(root, 'data');
 const projectRoot = path.resolve(root, '../..');
+const publicPages = new Map([
+  ['/', 'index.html'],
+  ['/index.html', 'index.html'],
+  ['/bibliotecas/', 'bibliotecas.html'],
+  ['/favicon.ico', 'Llenadora/Llenadora L6/assets/soporte.png']
+]);
 const privateDocuments = process.env.PRIVATE_DOCUMENTS_DIR ||
   (process.env.NODE_ENV === 'production' ? path.join(dataDirectory, 'originales') : projectRoot);
 const adminAuth = createAdminAuth(dataDirectory);
@@ -149,17 +155,18 @@ async function handleRequest(request, response) {
   if (url.pathname.startsWith('/api/capacitacion/')) {
     return training.api(request, response, url.pathname.slice('/api/capacitacion/'.length), url.searchParams.get('ruta'));
   }
-  if (['/capacitacion', '/administracion', '/l6', '/l7'].includes(url.pathname) || libraryRoutes.has(url.pathname + '/')) {
+  if (['/capacitacion', '/administracion', '/l6', '/l7'].includes(url.pathname) ||
+      publicPages.has(url.pathname + '/') || libraryRoutes.has(url.pathname + '/')) {
     response.writeHead(308, { Location: url.pathname + '/' + url.search });
     return response.end();
   }
-  if (['/', '/index.html', '/administracion/'].includes(url.pathname) || libraryRoutes.has(url.pathname)) {
+  const publicPage = publicPages.get(url.pathname);
+  if (publicPage || url.pathname === '/administracion/' || libraryRoutes.has(url.pathname)) {
     if (!['GET', 'HEAD'].includes(request.method)) {
       response.writeHead(405, { Allow: 'GET, HEAD' });
       return response.end();
     }
-    const file = ['/', '/index.html'].includes(url.pathname)
-      ? path.resolve(root, '../../index.html') : path.join(trainingRoot, 'index.html');
+    const file = publicPage ? path.join(projectRoot, publicPage) : path.join(trainingRoot, 'index.html');
     return serveFile(request, response, file);
   }
   if (url.pathname.startsWith('/capacitacion/')) {
@@ -326,7 +333,7 @@ const training = createTraining(dataDirectory, {
     { title: 'Llenadora L6', route: '/l6/', catalog },
     { title: 'Llenadora L7', route: '/l7/', catalog: l7Catalog }
   ].map(({ title, route, catalog: library }) => ({
-    title, trace: route + '#trazabilidad', modules: library.map(manual => ({
+    title, href: route, trace: route + '#trazabilidad', modules: library.map(manual => ({
       code: manual.code, title: manual.title, chapters: manual.chapters.length, questions: manual.questions.length,
       href: route + '#manual/' + manual.code,
       documents: manual.pdf ? [{ title: 'Abrir PDF original', href: route + manual.pdf }] :

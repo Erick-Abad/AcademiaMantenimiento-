@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bibliotecas de estudio | Soporte de Aprendizaje Técnico de Envasado</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/" data-local="index.html">Soporte de Aprendizaje Técnico de Envasado</a>
+  </header>
+  <main id="app" class="library-directory">
+    <h1>Bibliotecas de estudio</h1>
+    <div class="grid">
+      <section class="panel">
+        <h2>Llenadora</h2>
+        <p>Estudia los procedimientos y practica con las clases de cada línea.</p>
+        <div class="actions">
+          <a class="btn primary" href="/l6/" data-local="Llenadora/Llenadora%20L6/index.html">Abrir L6</a>
+          <a class="btn" href="/l7/" data-local="http://localhost:3000/l7/">Abrir L7</a>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Lavadora de botellas</h2>
+        <p>Estudia la Validación L6 o la inspección integral de Línea 1.</p>
+        <div class="actions">
+          <a class="btn primary" href="/lavadora/" data-local="http://localhost:3000/lavadora/">Abrir Validación L6</a>
+          <a class="btn" href="/lavadora/l1/" data-local="http://localhost:3000/lavadora/l1/">Abrir Línea 1</a>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Pasteurizadora</h2>
+        <p>Línea 1 · Inspección integral del pasteurizador túnel Barry Wehmiller.</p>
+        <a class="btn primary" href="/pasteurizadora/" data-local="http://localhost:3000/pasteurizadora/">Abrir curso de Pasteurizadora</a>
+      </section>
+      <section class="panel">
+        <h2>Herramientas</h2>
+        <p>Cursos de uso seguro del taladro y de otras herramientas eléctricas de mantenimiento.</p>
+        <a class="btn primary" href="/herramientas/" data-local="http://localhost:3000/herramientas/">Abrir Herramientas</a>
+      </section>
+    </div>
+  </main>
+  <script>
+    if (location.protocol === 'file:') {
+      document.querySelector('link[rel="stylesheet"]').href = 'Llenadora/Llenadora%20L6/styles.css';
+      document.querySelectorAll('[data-local]').forEach(link => { link.href = link.dataset.local; });
+    }
+  </script>
+</body>
+</html>

@@ -2,6 +2,7 @@ const sources = require('./fuentes.json');
 const classes = require('./clases');
 const pictures = require('./recursos.json');
 const modules = require('./modulos');
+const moduleQuestions = require('./preguntas-modulos');
 
 const course = {
   id: 'lavadora-l6',
@@ -15,6 +16,7 @@ const course = {
   description: 'Validación L6 · Capacitación en seguridad, operación y mantenimiento de la lavadora de botellas.',
   notice: 'Las fuentes identifican equipos de Línea 2. Confirma con Seguridad su aplicación al equipo.',
   passingScore: 70,
+  moduleQuestions,
   documents: Object.entries(modules).map(([code, [title, machine, category, revision, objective]]) => ({
     code, ...sources[code], title, machine, category, revision, objective: objective.trim(), lines: [2]
   })),
