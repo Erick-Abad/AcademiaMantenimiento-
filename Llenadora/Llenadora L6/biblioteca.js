@@ -72,13 +72,13 @@ globalThis.AcademiaBiblioteca = (() => {
   }
 
   function moduleHeader(manual, nextHref, nextLabel) {
-    return '<div class="breadcrumb"><a href="#biblioteca">' + esc(manual.listLabel || 'Biblioteca') + '</a><span> / </span>' + esc(manual.code) +
+    return '<div class="breadcrumb"><a href="' + esc(manual.listHref || '#biblioteca') + '">' + esc(manual.listLabel || 'Biblioteca') + '</a><span> / </span>' + esc(manual.code) +
       '</div><section class="hero compact"><div><span class="eyebrow">' + esc(lineText(manual)) + ' · ' + esc(manual.category) +
       '</span><h1>' + esc(manual.title) + '</h1><p>' + esc(manual.objective) + '</p>' + btn(nextLabel, nextHref, 'primary') + '</div></section>';
   }
 
   function chapterHeader(manual, chapter, index, studied) {
-    return '<div class="breadcrumb"><a href="#biblioteca">' + esc(manual.listLabel || 'Biblioteca') + '</a> / <a href="' + manualLink(manual.code) + '">' +
+    return '<div class="breadcrumb"><a href="' + esc(manual.listHref || '#biblioteca') + '">' + esc(manual.listLabel || 'Biblioteca') + '</a> / <a href="' + manualLink(manual.code) + '">' +
       esc(manual.code) + '</a></div><section class="panel"><div class="row"><span class="eyebrow">CAPÍTULO ' + index + ' DE ' +
       manual.chapters.length + '</span>' + (studied ? badge('Estudiado') : '') + '</div><h1>' + esc(chapter.title) + '</h1>';
   }

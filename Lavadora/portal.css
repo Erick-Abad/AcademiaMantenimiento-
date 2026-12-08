@@ -23,6 +23,7 @@ body:has(.access-form) .site-header,
 body:has(.access-form) .site-header nav { display: none; }
 #portal-navigation[hidden], #participant-controls[hidden] { display: none; }
 #participant-controls { display: flex; align-items: center; gap: .55rem; }
+#participant-evaluation[hidden] { display: none; }
 #participant-session-status:empty { display: none; }
 .training-item { padding: .75rem 0; border-bottom: 1px solid var(--border); }
 .training-item summary { display: list-item; }

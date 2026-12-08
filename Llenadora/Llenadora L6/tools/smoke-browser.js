@@ -281,6 +281,16 @@ async function main() {
     await evaluate('location.hash = "#cuentas"');
     await waitFor(() => evaluate('document.querySelector("#view-cuentas")?.hidden === false'), 'administradores');
     assert(await evaluate('document.querySelector("#view-cuentas").textContent.includes("Sin contraseña configurada")'));
+    for (const [line, procedures] of [[6, 16], [7, 6]]) {
+      await send('Page.navigate', { url: base + 'llenadora/l' + line + '/' });
+      await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === ' + procedures), 'portal Llenadora L' + line);
+      await evaluate('document.querySelector(".manual-card a").click()');
+      await waitFor(() => evaluate('!!document.querySelector(".chapter-list a")'), 'procedimiento de Llenadora L' + line);
+      await evaluate('document.querySelector(".chapter-list a").click()');
+      await waitFor(() => evaluate('!!document.querySelector(".training-figure img")'), 'capítulo de Llenadora L' + line);
+      await evaluate('document.querySelector(".training-figure img").scrollIntoView()');
+      await waitFor(() => evaluate('document.querySelector(".training-figure img")?.naturalWidth > 0'), 'figura de Llenadora L' + line);
+    }
     await send('Page.navigate', { url: base + 'l6/' });
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 16'), 'biblioteca');
     await captureLibrary('pte-qa-llenadora.png');
@@ -436,6 +446,13 @@ async function main() {
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 10'), 'misma biblioteca con código');
     assert(await evaluate('!document.querySelector("#portal-navigation").hidden && !document.querySelector("#portal-library").hidden && !document.querySelector("#participant-controls").hidden && !document.querySelector("#portal-brand").hasAttribute("href")'));
     assert(await evaluate('!document.querySelector("#start-exam")'));
+    await evaluate('document.querySelector("#portal-library").click()');
+    await waitFor(() => evaluate('document.querySelectorAll(".teaching-card").length === 1'), 'solo el curso asignado');
+    await evaluate('document.querySelector(".teaching-card a:first-of-type").click()');
+    await waitFor(() => evaluate('!!document.querySelector("#library-cards")'), 'volver al curso asignado');
+    await evaluate('document.querySelector("#participant-evaluation").click()');
+    await waitFor(() => evaluate('document.querySelector("#course-evaluation")?.textContent.includes("18 capítulos pendientes")'), 'evaluación visible sin avance');
+    assert(await evaluate('!document.querySelector("#start-exam")'));
     assert.equal(await evaluate('document.querySelectorAll(".module-card-evaluation a").length'), 0);
     for (const document of washer.documents) {
       const chapters = washer.lessons.filter(item => item.code === document.code);
@@ -447,7 +464,8 @@ async function main() {
         await waitFor(() => evaluate('!document.querySelector(' + JSON.stringify(selector) + ')'), 'avance de capítulo ' + chapter.id);
       }
     }
-    await go('#evaluacion', '#start-exam');
+    await evaluate('document.querySelector("#participant-evaluation").click()');
+    await waitFor(() => evaluate('!!document.querySelector("#start-exam")'), 'evaluación habilitada al completar el curso');
     await evaluate('document.querySelector("#start-exam").click()');
     await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 8'), 'evaluación de Lavadora');
     const washerBank = questionsForCourse(washer);

@@ -87,6 +87,7 @@ function configurePortalHeader(mode) {
   nav.hidden = false;
   equipment.hidden = true;
   for (const link of [home, library, access, administration]) link.hidden = false;
+  library.textContent = mode === 'participant' ? 'Mis cursos' : 'Biblioteca';
   administration.textContent = 'Administración';
   if (mode === 'admin') {
     home.hidden = false;
@@ -134,15 +135,15 @@ function enterPage() {
 
 function lessonBody(lesson) {
   const { activity, picture } = lesson;
-  const image = safe(picture.href);
   const answers = activity.options.map((option, index) => ({ option, correct: index === 0 }));
   const first = lesson.id % answers.length;
   const ordered = answers.slice(first).concat(answers.slice(0, first));
-  return '<div class="training-lesson"><div><h4>' + safe(activity.objective) + '</h4><ul>' +
-    activity.points.map(point => '<li>' + safe(point) + '</li>').join('') + '</ul></div>' +
-    '<figure><button type="button" class="training-figure" data-figure="' + image + '" data-description="' + safe(picture.description) +
-    '"><img loading="lazy" src="' + image + '" alt="' + safe(picture.description) + '"><span>Ampliar figura</span></button>' +
-    '<figcaption>' + safe(picture.description) + ' · ' + safe(picture.code) + ', p. ' + picture.page + '</figcaption></figure></div>' +
+  const figure = picture ? '<figure><button type="button" class="training-figure" data-figure="' + safe(picture.href) +
+    '" data-description="' + safe(picture.description) + '"><img loading="lazy" src="' + safe(picture.href) +
+    '" alt="' + safe(picture.description) + '"><span>Ampliar figura</span></button><figcaption>' +
+    safe(picture.description) + ' · ' + safe(picture.code) + ', p. ' + picture.page + '</figcaption></figure>' : '';
+  return '<div' + (figure ? ' class="training-lesson"' : '') + '><div><h4>' + safe(activity.objective) + '</h4><ul>' +
+    activity.points.map(point => '<li>' + safe(point) + '</li>').join('') + '</ul></div>' + figure + '</div>' +
     '<fieldset class="training-practice" data-practice data-explanation="' + safe(activity.feedback) +
     '"><legend>Reto de práctica</legend><p>' + safe(activity.prompt) + '</p><div class="practice-options">' +
     ordered.map(({ option, correct }) => '<button type="button" data-practice-choice="' + (correct ? 'correct' : 'incorrect') +
@@ -151,21 +152,23 @@ function lessonBody(lesson) {
 }
 
 function evaluationPanel(course, example = false) {
-  const complete = course.completed.length === course.lessons.length;
+  const completedCount = course.lessons.filter(lesson => course.completed.includes(lesson.id)).length;
+  const remaining = course.lessons.length - completedCount;
   const assessment = course.assessment;
   const bankStatus = assessment?.bankComplete
     ? 'Banco completo: 30 preguntas.'
     : 'Banco incompleto: ' + (assessment?.questionCount || 0) + ' de 30 preguntas; requiere revisión.';
   return '<section class="panel" id="course-evaluation"><h2>Evaluación del curso completo</h2><p>' +
     safe(course.name) + ' · ' + typeLabel(course.type) + '</p>' +
-    '<p>' + course.completed.length + ' de ' + course.lessons.length + ' capítulos estudiados. Puntaje mínimo de ' +
+    '<p>' + completedCount + ' de ' + course.lessons.length + ' capítulos estudiados. Puntaje mínimo de ' +
     course.passingScore + '/100.</p>' +
     '<p class="' + (assessment?.bankComplete ? '' : 'training-warning') + '">' + bankStatus +
     (assessment?.ready ? ' Se presentarán 8 preguntas aleatorias del curso.' : '') + '</p>' +
     (example || !course.assigned ? '<p>La evaluación solo está disponible si este curso está asignado a tu código.</p>' :
-      !assessment?.ready ? '<p>La evaluación no está habilitada hasta contar con al menos 8 preguntas revisadas.</p>' :
-      complete ? '<button id="start-exam" class="primary">Realizar evaluación del curso</button>' :
-      '<p>Se habilita al completar los ' + course.lessons.length + ' capítulos del curso.</p>') +
+      !assessment?.ready ? '<p>El curso requiere un banco de 30 preguntas para habilitar la evaluación.</p>' :
+      remaining === 0 ? '<button id="start-exam" class="primary">Realizar evaluación del curso</button>' :
+      '<p>Completa ' + (remaining === 1 ? 'el capítulo pendiente' : 'los ' + remaining + ' capítulos pendientes') +
+      ' para iniciar la evaluación.</p>') +
     '<p class="feedback training-error" role="status" id="course-status"></p>' +
     evaluationAttempts(course.attempts) + '</section>';
 }
@@ -204,9 +207,10 @@ function chapterPage(manual, index, completed) {
 function renderStudy() {
   const course = studyCourse;
   const completed = course.completed || null;
+  const courseLink = completed ? '#curso/' + encodeURIComponent(course.courseId) : '#biblioteca';
   const modules = course.documents.map(document => {
     const chapters = course.lessons.filter(chapter => chapter.code === document.code);
-    return { ...document, chapters, itemCount: chapters.length, listLabel: completed ? 'Mi curso' : 'Biblioteca' };
+    return { ...document, chapters, itemCount: chapters.length, listHref: courseLink, listLabel: completed ? 'Mi curso' : 'Biblioteca' };
   });
   const [section, code, chapter] = location.hash.slice(1).split('/');
   const manual = modules.find(candidate => candidate.code === code);
@@ -216,38 +220,38 @@ function renderStudy() {
     return chapterPage(manual, index, completed);
   }
   if (section === 'evaluacion' && completed) {
-    return show('<div class="breadcrumb"><a href="#biblioteca">Mi curso</a> / Evaluación</div>' + evaluationPanel(course));
+    return show('<div class="breadcrumb"><a href="' + courseLink + '">Mi curso</a> / Evaluación</div>' + evaluationPanel(course));
   }
   if (section === 'trazabilidad') {
     const list = manual ? [manual] : modules;
-    return show('<section class="panel"><h1>Matriz de trazabilidad</h1><p><a href="#biblioteca">' +
+    return show('<section class="panel"><h1>Matriz de trazabilidad</h1><p><a href="' + courseLink + '">' +
       (completed ? 'Volver a mi curso' : 'Volver a la biblioteca') + '</a></p>' +
       table(['Código', 'Página de la fuente', 'Capítulo', 'Figura'], list.flatMap(entry => entry.chapters.map((item, position) =>
         '<tr><td>' + safe(entry.code) + '</td><td>' + item.page + '</td><td><a href="' + chapterLink(entry.code, position + 1) + '">' +
-        safe(item.title) + '</a></td><td>' + safe(item.picture.code) + ', p. ' + item.picture.page + '</td></tr>'))) + '</section>');
+        safe(item.title) + '</a></td><td>' + (item.picture ? safe(item.picture.code) + ', p. ' + item.picture.page : '—') + '</td></tr>'))) + '</section>');
   }
-  const extra = completed ? evaluationPanel(course) :
-    '<section class="panel"><h2>Evaluación con código</h2><p>Ingresa con tu código para registrar el avance y rendir la evaluación del curso asignado.</p>' +
-    libraryView.btn('Acceso con código', '/capacitacion/') + '</section>';
   show(libraryView.page({
     manuals: modules, title: course.libraryTitle, example: course.documents[0].code,
     description: course.description, listTitle: completed ? 'Documentos del curso' : undefined,
-    extra: '<p class="notice">' + safe(course.notice) + '</p>' + extra
+    extra: '<p class="notice">' + safe(course.notice) + '</p>'
   }));
   libraryView.populate(app, modules, manual => completed ? manual.chapters.filter(item => completed.includes(item.id)).length : null, 'retos');
 }
 
 function renderCatalog(items) {
-  document.title = 'Biblioteca de cursos | ' + siteName;
-  show('<section class="hero"><div><span class="eyebrow">BIBLIOTECA DE ESTUDIO</span><h1>Todos los cursos</h1>' +
-    '<p>Puedes consultar el material de todos los cursos. Las evaluaciones solo están disponibles para los cursos asignados a tu código.</p></div></section>' +
+  document.title = 'Mis cursos | ' + siteName;
+  configurePortalHeader('participant');
+  document.getElementById('washer-brand').textContent = siteName;
+  document.getElementById('portal-brand').removeAttribute('href');
+  document.getElementById('participant-controls').hidden = false;
+  document.getElementById('participant-evaluation').hidden = true;
+  show('<section class="hero"><div><h1>Mis cursos</h1>' +
+    '<p>Elige una capacitación para estudiar o rendir su evaluación.</p></div></section>' +
     '<section class="panel"><div class="teaching-grid">' + items.map(course =>
       '<article class="teaching-card"><span class="teaching-area">' + safe(course.scope) + '</span><h2>' + safe(course.title) +
-      '</h2><p>' + course.documents.length + ' documentos · ' + (course.assigned ? 'Asignado a tu código' : 'Solo consulta') +
-      '</p><details class="training-item"><summary>Ver contenido (' + course.documents.length + ' PDF)</summary><ul class="training-docs">' +
-      course.documents.map(document => '<li><a href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">' +
-        safe(document.title) + '</a> · ' + document.pages + ' páginas</li>').join('') +
-      '</ul></details><a class="btn primary" href="#curso/' + encodeURIComponent(course.id) + '">Ver procedimiento</a></article>'
+      '</h2><p>' + course.lessons + ' capítulos</p><div class="teaching-actions"><a class="btn primary" href="#curso/' +
+      encodeURIComponent(course.id) + '">Estudiar curso</a><a class="btn" href="#evaluacion/' +
+      encodeURIComponent(course.id) + '">Evaluación</a></div></article>'
     ).join('') + '</div></section>');
 }
 
@@ -260,6 +264,9 @@ function renderCourse(course) {
   brand.textContent = course.libraryTitle;
   configurePortalHeader(participant ? 'participant' : 'visitor');
   document.getElementById('participant-controls').hidden = !participant;
+  const evaluationLink = document.getElementById('participant-evaluation');
+  evaluationLink.hidden = !participant || !assigned;
+  if (participant && assigned) evaluationLink.href = '#evaluacion/' + encodeURIComponent(course.courseId);
   if (participant) document.getElementById('portal-brand').removeAttribute('href');
   else document.getElementById('portal-brand').setAttribute('href', '/');
   const equipmentMenu = document.getElementById('washer-menu');
@@ -268,7 +275,7 @@ function renderCourse(course) {
     if (course.libraryPath.startsWith(link.pathname)) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  for (const link of document.querySelectorAll('[data-washer-nav]')) link.href = '#' + link.dataset.washerNav;
+  if (!participant) document.getElementById('portal-library').href = '#biblioteca';
   renderStudy();
 }
 
@@ -690,15 +697,16 @@ async function route() {
       if (adminData && app.querySelector('.admin-navigation')) return selectAdminView();
       adminSession = await authRequest('sesion');
       renderAdmin(await request(exampleMode ? 'admin/ejemplo' : 'admin'));
-    } else if (studyCourse && location.hash === '#biblioteca') {
+    } else if (!libraryPage && location.hash === '#biblioteca') {
       renderCatalog(await request('catalog'));
-    } else if (studyCourse && location.hash.startsWith('#curso/')) {
-      const courseId = decodeURIComponent(location.hash.slice('#curso/'.length));
-      renderCourse(await readApi('/api/capacitacion/course?curso=' + encodeURIComponent(courseId)));
     } else if (libraryPage && studyCourse) {
       renderStudy();
     } else {
-      renderCourse(await request(libraryPage ? 'biblioteca?ruta=' + encodeURIComponent(location.pathname) : 'course'));
+      const courseHash = location.hash.match(/^#(?:curso|evaluacion)\/([^/]+)$/);
+      const courseId = courseHash ? decodeURIComponent(courseHash[1]) : studyCourse?.courseId;
+      const endpoint = libraryPage ? 'biblioteca?ruta=' + encodeURIComponent(location.pathname) :
+        courseId ? 'course?curso=' + encodeURIComponent(courseId) : 'course';
+      renderCourse(await request(endpoint));
     }
   } catch (error) {
     if (adminPage && error.status === 401) {
@@ -710,7 +718,9 @@ async function route() {
       }
     }
     if (!adminPage && !libraryPage && error.status === 401) enterPage();
-    else show('<section class="panel"><h1>Acceso a capacitación</h1><p role="status">' + safe(error.message) + '</p><button id="return-course">Reintentar</button></section>');
+    else show('<section class="panel"><h1>Acceso a capacitación</h1><p role="status">' +
+      safe(error.status ? error.message : 'No se pudo cargar el contenido. Vuelve a intentarlo.') +
+      '</p><button id="retry-course">Reintentar</button></section>');
   }
 }
 
@@ -900,6 +910,7 @@ app.addEventListener('click', async event => {
     return;
   }
   const button = event.target.closest('button');
+  if (button?.id === 'retry-course') return route();
   if (!button || !['return-course', 'start-exam', 'admin-logout'].includes(button.id) &&
       !button.matches('[data-copy-code], [data-code]')) return;
   button.disabled = true;
@@ -913,7 +924,7 @@ app.addEventListener('click', async event => {
     }
     if (button.id === 'return-course') {
       activeExam = null;
-      if (studyCourse && location.hash !== '#biblioteca') location.hash = '#biblioteca';
+      if (studyCourse?.courseId) location.hash = '#curso/' + encodeURIComponent(studyCourse.courseId);
       else await route();
     }
     if (button.id === 'start-exam') renderExam(await request('exam', { course: studyCourse.courseId }));

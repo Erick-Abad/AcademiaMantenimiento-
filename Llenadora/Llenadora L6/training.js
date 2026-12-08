@@ -3,6 +3,7 @@ const { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual 
 const { promisify } = require('node:util');
 const { createJsonStore } = require('./learning');
 const { trainingExample } = require('./training-example');
+const supplementalBanks = require('./preguntas-cursos');
 const l6Manuals = require('./content/catalog');
 const l7Manuals = l6Manuals.forSources(require('../Llenadora L7/content/sources'));
 const toolCourses = [
@@ -31,6 +32,7 @@ const cookieName = 'pte_training';
 const sessionSeconds = 12 * 60 * 60;
 const courseBankSize = 30;
 const courseExamSize = 8;
+const courseBankVersion = 2;
 const profiles = new Set(['colaborador', 'contratista']);
 const courseById = new Map(courses.map(course => [course.id, course]));
 const fresh = () => ({ assignments: [] });
@@ -61,12 +63,15 @@ function createLlenadoraCourse(id, scope, directory, libraryPath, manuals) {
   const moduleQuestionBanks = {};
   const documents = manuals.map(manual => {
     const filename = manual.pdf ? decodeURIComponent(path.basename(manual.pdf)) : '';
-    moduleQuestionBanks[manual.code] = manual.questions.map(question => [question.prompt, ...question.options]);
-    return { code: manual.code, title: manual.title, filename, pages: manual.pages.length, url: manual.url };
+    moduleQuestionBanks[manual.code] = manual.questions;
+    const { code, title, url, lines, machine, category, revision, objective } = manual;
+    return { code, title, filename, pages: manual.pages.length, url, lines, machine, category, revision, objective };
   });
   const lessons = manuals.flatMap(manual => manual.chapters.map((chapter, chapterIndex) => {
     const pageNumber = chapter.pages[0] || chapterIndex + 1;
     const page = manual.pages.find(item => item.number === pageNumber) || manual.pages[0];
+    const imagePage = [page, ...manual.pages].find(item => item.thumbnails?.length || item.figures?.length);
+    const image = imagePage?.thumbnails?.[0] || imagePage?.figures?.[0];
     const options = [...new Set([chapter.title, ...manual.chapters
       .filter((_, index) => index !== chapterIndex)
       .map(item => item.title)])].slice(0, 4);
@@ -80,11 +85,11 @@ function createLlenadoraCourse(id, scope, directory, libraryPath, manuals) {
     return {
       id: nextLessonId++, code: manual.code, page: pageNumber, title: chapter.title,
       study: chapter.description || manual.objective, prompt: activity.prompt, options,
-      activity, picture: {
+      activity, picture: image ? {
         href: '/capacitacion/recursos/' + id + '/' + (nextLessonId - 1) + '.jpg',
-        file: path.join(directory, page.preview), code: manual.code, page: pageNumber,
-        description: page.topic || chapter.title
-      }
+        file: path.join(directory, image), code: manual.code, page: imagePage.number,
+        description: imagePage.topic || chapter.title
+      } : null
     };
   }));
   return {
@@ -135,8 +140,8 @@ function mustHaveAssignment(request, state) {
 
 function questionsFor(course, code, lessons = course.lessons.filter(lesson => lesson.code === code)) {
   const bank = course.moduleQuestionBanks?.[code];
-  if (bank) return bank.map(([prompt, ...options], index) => ({
-    ...lessons[index % lessons.length], id: code + '-' + (index + 1), prompt, options
+  if (bank) return bank.map(({ prompt, options, page }, index) => ({
+    ...(lessons.find(lesson => lesson.page === page) || lessons[0]), id: code + '-' + (index + 1), page, prompt, options
   }));
   const extra = course.moduleQuestions?.[code] || [];
   return lessons.concat(extra.map(([prompt, ...options], index) => ({
@@ -144,25 +149,35 @@ function questionsFor(course, code, lessons = course.lessons.filter(lesson => le
   })));
 }
 
+function questionKey(question) {
+  return question.prompt.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
+}
+
 function questionsForCourse(course) {
-  const banks = course.documents.map(({ code }) => questionsFor(course, code))
+  const supplement = supplementalBanks[course.id];
+  const additional = (supplement || []).map(([lessonId, prompt, ...options], index) => ({
+    ...course.lessons.find(lesson => lesson.id === lessonId), id: 'adicional-' + (index + 1), prompt, options
+  }));
+  const banks = course.documents.map(({ code }) => {
+    const questions = questionsFor(course, code);
+    if (!supplement) return questions;
+    const practice = course.lessons.filter(lesson => lesson.code === code).map(lesson => ({
+      ...lesson, id: 'practica-' + lesson.id, prompt: lesson.activity.prompt, options: lesson.activity.options
+    }));
+    return [...questions, ...practice, ...additional.filter(question => question.code === code)];
+  })
     .filter(bank => bank.length);
   const questions = [];
-  const promptKey = question => question.prompt.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
   const seenPrompts = new Set();
-  const bankLength = Math.max(0, ...banks.map(bank => bank.length));
-  for (const bank of banks) {
-    questions.push(bank[0]);
-    seenPrompts.add(promptKey(bank[0]));
-  }
-  for (let index = 1; index < bankLength && questions.length < courseBankSize; index++) {
-    for (const bank of banks) {
-      const question = bank[index];
+  const remaining = banks.map(bank => bank.values());
+  while (remaining.length && questions.length < courseBankSize) {
+    for (const bank of remaining.splice(0)) {
+      let question = bank.next().value;
+      while (question && seenPrompts.has(questionKey(question))) question = bank.next().value;
       if (!question) continue;
-      const prompt = promptKey(question);
-      if (seenPrompts.has(prompt)) continue;
-      seenPrompts.add(prompt);
+      seenPrompts.add(questionKey(question));
       questions.push(question);
+      remaining.push(bank);
       if (questions.length === courseBankSize) break;
     }
   }
@@ -170,20 +185,7 @@ function questionsForCourse(course) {
 }
 
 function uniqueQuestionCount(questions) {
-  return new Set(questions.map(question => question.prompt.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es'))).size;
-}
-
-function shuffledCourseQuestionIndexes(questions) {
-  const selected = [];
-  const seenPrompts = new Set();
-  for (const index of shuffledIndices(questions.length)) {
-    const prompt = questions[index].prompt.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
-    if (seenPrompts.has(prompt)) continue;
-    seenPrompts.add(prompt);
-    selected.push(index);
-    if (selected.length === courseExamSize) break;
-  }
-  return selected;
+  return new Set(questions.map(questionKey)).size;
 }
 
 function assignedCourses(assignment) {
@@ -236,20 +238,21 @@ function summary(assignment) {
   };
 }
 
-function studyView(course) {
+function studyView(course, includeOriginals = false) {
   return {
     title: course.title, libraryTitle: course.libraryTitle, libraryPath: course.libraryPath, sourceLine: course.sourceLine,
     description: course.description, notice: course.notice, passingScore: course.passingScore,
     lessons: course.lessons.map(({ id, title, study, code, page, activity, picture }) => ({
-      id, title, study, code, page, activity, picture: {
-        ...picture, href: picture?.href || '/capacitacion/recursos/' + course.id + '/' + id + '.jpg'
-      }
+      id, title, study, code, page, activity, picture: picture ? {
+        description: picture.description, code: picture.code, page: picture.page,
+        href: picture.href || '/capacitacion/recursos/' + course.id + '/' + id + '.jpg'
+      } : null
     })),
     documents: course.documents.map(({ sha256, filename, url, ...document }) => ({
       ...document,
-      pdfHref: filename
+      ...(includeOriginals && { pdfHref: filename
         ? '/capacitacion/documentos/' + encodeURIComponent(document.code) + '.pdf?curso=' + encodeURIComponent(course.id)
-        : url
+        : url })
     }))
   };
 }
@@ -271,12 +274,16 @@ function courseView(assignment, courseId = assignment.course) {
     }).filter(Boolean),
     attempts: state.attempts.map(visibleResult),
     assessment: {
-      questionCount: questions.length,
-      bankComplete: questions.length === courseBankSize,
-      ready: uniqueQuestionCount(questions) >= courseExamSize,
+      ...assessmentStatus(questions),
       assigned: assigned.includes(courseId)
     }
   };
+}
+
+function assessmentStatus(questions) {
+  const questionCount = questions.length;
+  const bankComplete = questionCount === courseBankSize && uniqueQuestionCount(questions) === courseBankSize;
+  return { questionCount, bankComplete, ready: bankComplete };
 }
 
 function shuffledIndices(length) {
@@ -425,18 +432,13 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       const assignment = mustHaveAssignment(request, state);
       const requestedCourse = libraryPath || assignment.course;
       if (!courseById.has(requestedCourse)) fail(404, 'Curso no encontrado.');
+      if (!assignedCourses(assignment).includes(requestedCourse)) fail(403, 'Este curso no está asignado a tu código de acceso.');
       return sendJson(response, 200, courseView(assignment, requestedCourse));
     }
     if (method === 'GET' && route === 'catalog') {
       const assignment = mustHaveAssignment(request, await store.read());
-      return sendJson(response, 200, courses.map(course => ({
-        id: course.id, title: course.title, scope: course.scope, libraryPath: course.libraryPath,
-        description: course.description, assigned: assignedCourses(assignment).includes(course.id),
-        documents: course.documents.map(({ code, title, pages }) => ({
-          code, title, pages, pdfHref: course.documents.find(document => document.code === code)?.filename
-            ? '/capacitacion/documentos/' + encodeURIComponent(code) + '.pdf?curso=' + encodeURIComponent(course.id)
-            : course.documents.find(document => document.code === code)?.url
-        }))
+      return sendJson(response, 200, assignedCourses(assignment).map(id => courseById.get(id)).filter(Boolean).map(course => ({
+        id: course.id, title: course.title, scope: course.scope, lessons: course.lessons.length
       })));
     }
     if (method === 'GET' && route === 'biblioteca') {
@@ -445,14 +447,13 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       const library = libraryPath ? libraryRoutes.get(libraryPath) :
         isAdmin ? libraryRoutes.get('/lavadora/l6/') : courses;
       if (!library) fail(404, 'Biblioteca no encontrada.');
-      const views = library.map(course => ({
-        ...studyView(course),
-        assigned: isAdmin || assignedCourses(assignment).includes(course.id),
-        assessment: {
-          questionCount: questionsForCourse(course).length,
-          bankComplete: questionsForCourse(course).length === courseBankSize,
-          ready: uniqueQuestionCount(questionsForCourse(course)) >= courseExamSize
-        }
+      const allowed = isAdmin ? library : library.filter(course => assignedCourses(assignment).includes(course.id));
+      if (!allowed.length) fail(403, 'Esta biblioteca no contiene cursos asignados a tu código de acceso.');
+      if (assignment && allowed.length === 1) return sendJson(response, 200, courseView(assignment, allowed[0].id));
+      const views = allowed.map(course => ({
+        ...studyView(course, isAdmin),
+        assigned: isAdmin,
+        assessment: assessmentStatus(questionsForCourse(course))
       }));
       if (views.length === 1) return sendJson(response, 200, views[0]);
       return sendJson(response, 200, {
@@ -529,26 +530,25 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       const courseId = typeof input.course === 'string' ? input.course : assignment.course;
       const course = courseById.get(courseId);
       if (!course) fail(404, 'Curso no encontrado.');
+      if (!assignedCourses(assignment).includes(courseId)) {
+        fail(403, 'Este curso no está asignado a tu código de acceso.');
+      }
       const courseState = writableCourseState(assignment, courseId);
       if (route === 'study') {
         if (!course.lessons.some(lesson => lesson.id === input.id)) fail(400, 'Competencia inválida.');
         if (!courseState.completed.includes(input.id)) courseState.completed.push(input.id);
         return courseView(assignment, courseId);
       }
-      if (!assignedCourses(assignment).includes(courseId)) {
-        fail(403, 'Este curso no está asignado a tu código de acceso.');
-      }
       const questions = questionsForCourse(course);
-      if (uniqueQuestionCount(questions) < courseExamSize) {
-        fail(409, 'El banco del curso tiene ' + questions.length + ' preguntas; se requieren al menos ' +
-          courseExamSize + ' preguntas distintas para rendir. Debe completarse y revisarse el banco de ' +
-          courseBankSize + ' preguntas.');
+      if (!assessmentStatus(questions).ready) {
+        fail(409, 'La evaluación requiere un banco de ' + courseBankSize + ' preguntas distintas.');
       }
       if (!course.lessons.every(lesson => courseState.completed.includes(lesson.id))) {
         fail(409, 'Completa todos los capítulos del curso antes de rendir la evaluación.');
       }
       if (courseState.draft &&
-          (!Array.isArray(courseState.draft.questionIndexes) || courseState.draft.questionIndexes.length !== courseExamSize ||
+          (courseState.draft.bankVersion !== courseBankVersion ||
+           !Array.isArray(courseState.draft.questionIndexes) || courseState.draft.questionIndexes.length !== courseExamSize ||
            new Set(courseState.draft.questionIndexes).size !== courseExamSize ||
            courseState.draft.questionIndexes.some(index => !Number.isInteger(index) || index < 0 || index >= questions.length) ||
            uniqueQuestionCount(courseState.draft.questionIndexes.map(index => questions[index])) !== courseExamSize ||
@@ -556,11 +556,11 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
         courseState.draft = null;
       }
       if (route === 'finish') return finish(courseState, questions, course.passingScore, input);
-      const questionIndexes = shuffledCourseQuestionIndexes(questions);
+      const questionIndexes = shuffledIndices(questions.length).slice(0, courseExamSize);
       const selectedQuestions = questionIndexes.map(index => questions[index]);
       courseState.draft ||= {
         id: randomUUID(), startedAt: date(),
-        questionIndexes,
+        questionIndexes, bankVersion: courseBankVersion,
         orders: selectedQuestions.map(lesson => shuffledIndices(lesson.options.length))
       };
       return visibleExam(courseState.draft, questions);
@@ -569,8 +569,8 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
   }
 
   async function documentPath(request, code, courseId) {
-    if (!await authorizeAdmin(request) && !sessionAssignment(request, await store.read())) {
-      fail(401, 'Inicia sesión para consultar el documento.');
+    if (!await authorizeAdmin(request)) {
+      fail(401, 'Inicia sesión en Administración para consultar el documento original.');
     }
     const candidates = courseId && courseById.has(courseId) ? [courseById.get(courseId)] : courses;
     for (const course of candidates) {
@@ -581,7 +581,9 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
   }
 
   async function mayStudy(request, course) {
-    return Boolean(await authorizeAdmin(request)) || Boolean(sessionAssignment(request, await store.read()));
+    if (await authorizeAdmin(request)) return true;
+    const assignment = sessionAssignment(request, await store.read());
+    return Boolean(assignment && assignedCourses(assignment).includes(course));
   }
 
   async function hasSession(request) {
@@ -595,9 +597,9 @@ function resourcePath(courseId, lessonId) {
   const course = courseById.get(courseId);
   const lesson = course?.lessons.find(item => item.id === lessonId);
   if (lesson?.picture?.file) {
-    return path.resolve(__dirname, '../..', lesson.picture.file);
+    return lesson.picture.file;
   }
-  if (lesson) {
+  if (lesson?.picture) {
     return path.join(course.directory, 'recursos', lessonId + '.jpg');
   }
 }
