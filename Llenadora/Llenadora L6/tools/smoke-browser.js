@@ -483,8 +483,13 @@ async function main() {
         await waitFor(() => evaluate('!document.querySelector(' + JSON.stringify(selector) + ')'), 'avance de capítulo ' + chapter.id);
       }
     }
-    await evaluate('document.querySelector("#participant-evaluation").click()');
-    await waitFor(() => evaluate('!!document.querySelector("#start-exam")'), 'evaluación habilitada al completar el curso');
+    await waitFor(() => evaluate('document.querySelector(".procedure-completion h1")?.textContent === "Procedimiento finalizado"'), 'finalización del último procedimiento');
+    const completionHash = await evaluate('location.hash');
+    await evaluate('Array.from(document.querySelectorAll(".procedure-completion a")).find(link => link.textContent === "Omitir por ahora").click()');
+    await waitFor(() => evaluate('!!document.querySelector("#library-cards")'), 'omitir y volver al curso con avance guardado');
+    await go(completionHash, '.procedure-completion');
+    await evaluate('document.querySelector(\'.procedure-completion a[href^="#evaluacion/"]\').click()');
+    await waitFor(() => evaluate('!!document.querySelector("#start-exam")'), 'ir a evaluación desde la finalización');
     await evaluate('document.querySelector("#start-exam").click()');
     await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 8'), 'evaluación de Lavadora');
     assert.equal(await evaluate('[...document.querySelectorAll(".training-question-category")].filter(node => node.textContent === "Seguridad").length'), 5);
@@ -504,6 +509,14 @@ async function main() {
     await waitFor(() => evaluate('!!document.querySelector(".score")'), 'nota de Lavadora');
     await send('Page.navigate', { url: base + 'administracion/#evaluaciones' });
     await waitFor(() => evaluate('document.querySelector("#view-evaluaciones")?.hidden === false'), 'evaluaciones centralizadas');
+    assert.equal(await evaluate('document.querySelectorAll("#history .evaluation-course").length'), 10);
+    assert(await evaluate('!document.querySelector("#history .evaluation-course[open]")'));
+    await evaluate('document.querySelector(\'#history [data-course="lavadora-l6"] summary\').click()');
+    assert(await evaluate('document.querySelector(\'#history [data-course="lavadora-l6"][open]\')?.textContent.includes("Contratista de prueba")'));
+    assert(await evaluate('document.querySelector(\'#history [data-course="pasteurizadora-l1"]\')?.textContent.includes("0 intentos")'));
+    await evaluate('document.querySelector(\'#history [data-course="pasteurizadora-l1"] > summary\').click()');
+    await evaluate('document.querySelector(\'#history [data-course="pasteurizadora-l1"] .evaluation-bank summary\').click()');
+    assert.equal(await evaluate('document.querySelectorAll(\'#history [data-course="pasteurizadora-l1"] .evaluation-bank[open] li\').length'), 30);
     assert(await evaluate('document.querySelector("#history").textContent.includes("Contratista de prueba")'));
     assert(await evaluate('!document.querySelector("#history").textContent.includes("Módulo:")'));
     assert(await evaluate('document.querySelector("#history").textContent.includes("Lavadora de botellas · Validación L6")'));

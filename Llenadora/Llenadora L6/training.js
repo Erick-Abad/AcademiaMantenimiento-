@@ -282,9 +282,13 @@ function summary(assignment) {
     completed: states.reduce((sum, state) => sum + state.completed.length, 0),
     total: assigned.reduce((sum, course) => sum + course.lessons.length, 0),
     createdAt: assignment.createdAt, openedAt: assignment.openedAt,
-    attempts: states.flatMap(state => state.attempts),
+    attempts: assigned.flatMap((course, index) => states[index].attempts.map(attempt => ({
+      ...attempt, courseId: course.id, courseTitle: course.title, courseScope: course.scope
+    }))),
     moduleAttempts: assigned.flatMap((course, index) => course.documents.flatMap(({ code, title }) =>
-      (states[index].moduleExams?.[code]?.attempts || []).map(attempt => ({ ...attempt, moduleTitle: title }))
+      (states[index].moduleExams?.[code]?.attempts || []).map(attempt => ({
+        ...attempt, courseId: course.id, courseTitle: course.title, courseScope: course.scope, moduleTitle: title
+      }))
     ))
   };
 }

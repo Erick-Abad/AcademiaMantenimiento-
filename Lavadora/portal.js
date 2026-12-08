@@ -151,10 +151,14 @@ function lessonBody(lesson) {
     '</div><p class="feedback practice-feedback" role="status"></p></fieldset>';
 }
 
-function evaluationPanel(course, example = false) {
+function evaluationProgress(course) {
   const completedCount = course.lessons.filter(lesson => course.completed.includes(lesson.id)).length;
-  const remaining = course.lessons.length - completedCount;
   const pendingModules = course.safety?.withoutSpecificSafety.filter(code => !course.reviewedModules?.includes(code)) || [];
+  return { completedCount, remaining: course.lessons.length - completedCount, pendingModules };
+}
+
+function evaluationPanel(course, example = false) {
+  const { completedCount, remaining, pendingModules } = evaluationProgress(course);
   const assessment = course.assessment;
   const bankStatus = assessment?.bankComplete
     ? 'Banco completo: 30 preguntas.'
@@ -256,6 +260,7 @@ function chapterPage(manual, index, completed, origin) {
   const nextSafety = isSafety && required.map(id => studyCourse.lessons.find(item => item.id === id))
     .find(item => item.id !== chapter.id && !item.pending && (completed ? !completed.includes(item.id) : required.indexOf(item.id) > required.indexOf(chapter.id)));
   const next = isSafety ? nextSafety : manual.chapters.slice(index).find(item => !required.includes(item.id) && !item.pending);
+  const lastProcedure = Boolean(completed && !isSafety && !manual.chapters.slice(index).some(item => !required.includes(item.id)));
   const source = studyCourse.documents.find(item => item.code === chapter.code);
   const canContinue = isSafety && !origin.chapters.some(item => item.pending) &&
     origin.chapters.some(item => !required.includes(item.id));
@@ -266,11 +271,32 @@ function chapterPage(manual, index, completed, origin) {
     lessonBody(chapter) +
     '</section>' +
     '<div class="study-actions chapter-nav">' +
-    (completed && !read ? '<form data-study="' + chapter.id + '"><button class="primary">' +
-      (isSafety ? 'Confirmar revisión' : 'Marcar como estudiado') + '</button><p class="feedback training-error" role="status"></p></form>' :
+    (completed && !read ? '<form data-study="' + chapter.id + '"' +
+      (lastProcedure ? ' data-finish-procedure="' + safe(manual.code) + '"' : '') + '><button class="primary">' +
+      (isSafety ? 'Confirmar revisión' : lastProcedure ? 'Finalizar procedimiento' : 'Marcar como estudiado') +
+      '</button><p class="feedback training-error" role="status"></p></form>' :
+      lastProcedure ? libraryView.btn('Finalizar procedimiento', '#finalizar/' + encodeURIComponent(manual.code), 'primary') :
       next ? libraryView.btn(isSafety ? 'Siguiente revisión →' : 'Siguiente capítulo →', lessonHref(next, isSafety ? origin.code : undefined), 'primary') :
       canContinue ?
         libraryView.btn('Continuar al procedimiento →', libraryView.manualLink(origin.code), 'primary') : '') + '</div>');
+}
+
+function procedureCompletion(manual, completed) {
+  const pending = manual.chapters.filter(chapter => chapter.pending || !completed.includes(chapter.id));
+  const { remaining, pendingModules } = evaluationProgress(studyCourse);
+  const ready = studyCourse.assigned && studyCourse.assessment.ready && !remaining && !pendingModules.length;
+  const back = libraryView.manualLink(manual.code);
+  const body = pending.length ?
+    '<p>Completa los capítulos pendientes para finalizar este procedimiento.</p>' + libraryView.btn('Completar capítulos', back, 'primary') :
+    '<p>Tu avance quedó guardado.</p><div class="study-actions">' +
+    (ready ? libraryView.btn('Ir a la evaluación', '#evaluacion/' + encodeURIComponent(studyCourse.courseId), 'primary') +
+      libraryView.btn('Omitir por ahora', manual.listHref) :
+      libraryView.btn('Volver al curso', manual.listHref, 'primary')) + '</div>' +
+    (!ready ? '<p>' + (!remaining && !pendingModules.length ?
+      'La evaluación del curso aún no está habilitada.' : 'La evaluación se habilita cuando completas el curso y sus revisiones de Seguridad.') + '</p>' : '');
+  show('<div class="study-page-nav">' + libraryView.btn('← Volver al procedimiento', back) + '</div>' +
+    '<section class="panel study-heading procedure-completion"><h1>' +
+    (pending.length ? 'Procedimiento pendiente' : 'Procedimiento finalizado') + '</h1><p>' + safe(manual.title) + '</p>' + body + '</section>');
 }
 
 function renderStudy() {
@@ -286,6 +312,7 @@ function renderStudy() {
   const index = Number(chapter);
   if (section === 'seguridad' && manual) return modulePage(manual, completed, true);
   if (section === 'manual' && manual) return modulePage(manual, completed);
+  if (section === 'finalizar' && manual && completed) return procedureCompletion(manual, completed);
   if (section === 'capitulo' && manual && Number.isInteger(index) && index > 0 && index <= manual.chapters.length) {
     const origin = modules.find(candidate => candidate.code === originCode &&
       requiredSafety(candidate.code).includes(manual.chapters[index - 1].id)) || manual;
@@ -440,10 +467,9 @@ function renderAdmin(data) {
     '</form><div id="code-output"></div></section>' +
     '<section class="panel admin-view" id="view-asignaciones"><h2>Asignaciones</h2><label>Filtrar por perfil<select id="profile-filter"><option value="">Todos</option>' +
     profileOptions + '</select></label><p class="feedback" id="assignment-status" role="status"></p><div id="assignments"></div><div id="replacement-code"></div></section>' +
-    '<section class="panel admin-view" id="view-evaluaciones"><h2>Evaluaciones registradas</h2>' +
-    (exampleMode ? '' : '<p><a href="/l6/#admin">Detalle Llenadora L6</a> · <a href="/l7/#admin">Detalle Llenadora L7</a></p>') +
-    '<div class="training-data"><label>Filtrar por sección<select id="history-filter"><option value="">Todas</option>' +
-    areaOptions(data) + '</select></label>' +
+    '<section class="panel admin-view" id="view-evaluaciones"><h2>Evaluaciones por curso</h2>' +
+    '<div class="training-data"><label>Filtrar por curso<select id="history-filter"><option value="">Todos los cursos</option>' +
+    data.catalog.map(course => '<option value="' + safe(course.id) + '">' + safe(course.title) + '</option>').join('') + '</select></label>' +
     '<label>Buscar persona, identificador o evaluación<input id="history-search" type="search"></label></div><div id="history"></div></section>' +
     '<section class="panel admin-view" id="view-cuentas"><h2>Administración de usuarios administradores</h2>' +
     (exampleMode ? '' : '<form id="admin-create-account" class="assignment-form"><fieldset><legend>Agregar administrador</legend>' +
@@ -589,6 +615,14 @@ function teachingMeta(course) {
   return count(course.lessons, 'clase') + ' · ' + count(course.documents, 'documento');
 }
 
+function questionBankDetails(course) {
+  return '<details class="training-item evaluation-bank"><summary>Ver banco de preguntas (' +
+    course.questionBank.length + ')</summary><ol>' + course.questionBank.map(question =>
+      '<li><strong>' + (question.safety ? 'Seguridad' : 'Procedimiento') + '</strong> · ' + safe(question.prompt) +
+      '<br><small>Respuesta correcta · ' + safe(question.answer) + ' · ' + safe(question.code) + ', p. ' + question.page + '</small></li>'
+    ).join('') + '</ol></details>';
+}
+
 function coursePreview(course) {
   return '<p class="teaching-meta">' + teachingMeta(course) + ' · Aprobación ' + course.passingScore + '/100</p>' +
     '<p>' + safe(course.sourceContext || 'Los PDF identifican equipos de ' + course.sourceLine + '.') + '</p>' +
@@ -598,11 +632,7 @@ function coursePreview(course) {
     '</ol></details><details class="training-item"><summary>Documentos de referencia</summary><ul>' +
     course.documents.map(document => '<li><a href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">' +
       safe(document.filename) + '</a> · ' + document.pages + ' páginas</li>').join('') +
-    '</ul></details><details class="training-item"><summary>Banco de la evaluación del curso · ' +
-    course.questionBank.length + ' de 30 preguntas' + (course.questionBank.length < 30 ? ' · requiere revisión' : '') +
-    '</summary><ol>' + course.questionBank.map(question => '<li><strong>' + (question.safety ? 'Seguridad' : 'Procedimiento') + '</strong> · ' + safe(question.prompt) +
-      '<br><small>Respuesta correcta · ' + safe(question.answer) + ' · ' + safe(question.code) + ', p. ' + question.page + '</small></li>').join('') +
-    '</ol></details>';
+    '</ul></details>' + questionBankDetails(course);
 }
 
 function teachingCatalog(data) {
@@ -683,8 +713,6 @@ function selectAdminView() {
 
 function showTables() {
   const selectedProfile = document.getElementById('profile-filter').value;
-  const scope = document.getElementById('history-filter').value;
-  const search = document.getElementById('history-search').value.trim().toLowerCase();
   const assignments = adminData.assignments.filter(item => !selectedProfile || item.type === selectedProfile);
   document.getElementById('assignments').innerHTML = table(['Participante', 'Perfil', 'Cédula', 'Código CN', 'Cursos', 'Avance', 'Estado', 'Acciones'],
     assignments.map(item => {
@@ -699,20 +727,51 @@ function showTables() {
         (exampleMode ? '' : '<button type="button" data-delete-assignment="' + safe(item.id) + '">Eliminar</button>') +
         '</div></details></td></tr>');
     }));
-  const history = evaluationHistory().filter(item => (!scope || item.scope === scope) &&
-    [item.name, item.identifier, item.title].some(value => String(value ?? '').toLowerCase().includes(search)))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  document.getElementById('history').innerHTML = table(['Sección', 'Participante', 'Identificador', 'Evaluación', 'Fecha', 'Duración', 'Nota', 'Resultado', 'Respuestas'],
-    history.map(item => row([item.scope, item.name, item.identifier, item.title, readableDate(item.date),
-      Number.isFinite(item.seconds) ? item.seconds + ' s' : '—', item.score + '/100', (item.passed ?? item.score >= 70) ? 'Aprobado' : 'No aprobado'])
-      .replace('</tr>', '<td>' + attemptDetails(item.answers) + '</td></tr>')));
+  showEvaluationHistory();
+}
+
+function showEvaluationHistory() {
+  const selected = document.getElementById('history-filter').value;
+  const search = document.getElementById('history-search').value.trim().toLowerCase();
+  const target = document.getElementById('history');
+  const expanded = new Set([...target.querySelectorAll('.evaluation-course[open]')].map(item => item.dataset.course));
+  const groups = new Map(adminData.catalog.map(course => [course.id, { ...course, attempts: [] }]));
+  const other = { id: 'otros', title: 'Otros registros', attempts: [] };
+  const attempts = evaluationHistory().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  for (const attempt of attempts) {
+    const sameArea = adminData.catalog.filter(course => course.scope === attempt.scope);
+    const group = groups.get(attempt.courseId || (sameArea.length === 1 ? sameArea[0].id : '')) || other;
+    group.attempts.push(attempt);
+  }
+  if (other.attempts.length) groups.set(other.id, other);
+  target.innerHTML = [...groups.values()].filter(course => !selected || selected === course.id).map(course => {
+    const visible = course.attempts.filter(item =>
+      [item.name, item.identifier, item.title].some(value => String(value ?? '').toLowerCase().includes(search)));
+    const count = course.attempts.length;
+    const open = expanded.has(course.id) || selected === course.id || (search && visible.length);
+    const teaching = adminData.teaching.find(item => item.id === course.id);
+    return '<details class="evaluation-course" data-course="' + safe(course.id) + '"' + (open ? ' open' : '') +
+      '><summary><span>' + safe(course.title) + '</span><small>' +
+      (search ? visible.length + ' de ' : '') + count + (count === 1 ? ' intento' : ' intentos') + '</small></summary>' +
+      (visible.length ? '<ul class="evaluation-records">' + visible.map(item => {
+        const passed = item.passed ?? item.score >= 70;
+        return '<li><div class="evaluation-record"><div><strong>' + safe(item.name) + '</strong><p>' + safe(item.identifier) +
+          ' · ' + safe(item.title) + '</p><small>' + safe(readableDate(item.date)) +
+          (Number.isFinite(item.seconds) ? ' · ' + item.seconds + ' s' : '') + '</small></div>' +
+          '<div class="evaluation-note"><strong>' + safe(item.score) + '/100</strong><span class="' +
+          (passed ? 'result-passed' : 'result-failed') + '">' + (passed ? 'Aprobado' : 'No aprobado') + '</span></div></div>' +
+          attemptDetails(item.answers) + '</li>';
+      }).join('') + '</ul>' : '<p class="evaluation-empty">' +
+      (count ? 'Sin coincidencias para esta búsqueda.' : 'Todavía no hay evaluaciones registradas.') + '</p>') +
+      (teaching ? questionBankDetails(teaching) : '') + '</details>';
+  }).join('');
 }
 
 function evaluationHistory() {
   return [...adminData.assignments.flatMap(item => [...item.attempts, ...(item.moduleAttempts || [])].map(attempt => ({
-    ...attempt, scope: item.scope, name: item.name, identifier: item.shart || '••••' + item.identityTail,
-    type: item.type, scopes: item.scopes || [item.scope],
-    title: attempt.moduleTitle ? item.course + ' · Módulo: ' + attempt.moduleTitle : item.course,
+    ...attempt, scope: attempt.courseScope || item.scope, name: item.name, identifier: item.shart || '••••' + item.identityTail,
+    type: item.type, scopes: attempt.courseScope ? [attempt.courseScope] : item.scopes || [item.scope],
+    title: (attempt.courseTitle || item.course) + (attempt.moduleTitle ? ' · Módulo: ' + attempt.moduleTitle : ''),
     date: attempt.finishedAt, seconds: Math.max(0, Math.round((new Date(attempt.finishedAt) - new Date(attempt.startedAt)) / 1000))
   }))), ...adminData.history];
 }
@@ -818,14 +877,15 @@ document.getElementById('leave').addEventListener('click', async event => {
 });
 
 app.addEventListener('change', event => {
-  if (event.target.id === 'profile-filter' || event.target.id === 'history-filter') showTables();
+  if (event.target.id === 'profile-filter') showTables();
+  if (event.target.id === 'history-filter') showEvaluationHistory();
   if (event.target.id === 'dashboard-scope' || event.target.id === 'dashboard-profile') renderDashboard();
   if (event.target.id === 'teaching-area') filterTeaching();
   if (event.target.matches('#assign [name="type"]')) updateAssignmentProfile(event.target.form);
   if (event.target.matches('#assign [name="courses"]')) refreshAssignmentPreview();
 });
 app.addEventListener('input', event => {
-  if (event.target.id === 'history-search') showTables();
+  if (event.target.id === 'history-search') showEvaluationHistory();
   if (event.target.id === 'teaching-search') filterTeaching();
 });
 
@@ -890,7 +950,11 @@ app.addEventListener('submit', async event => {
     }
     if (form.dataset.study) {
       const id = Number(form.dataset.study);
-      renderCourse(await request('study', { id, course: studyCourse.courseId }));
+      const course = await request('study', { id, course: studyCourse.courseId });
+      if (form.dataset.finishProcedure) {
+        history.replaceState(null, '', '#finalizar/' + encodeURIComponent(form.dataset.finishProcedure));
+      }
+      renderCourse(course);
     }
     if (form.dataset.reviewSecurity) {
       const course = await request('review-security', { code: form.dataset.reviewSecurity, course: studyCourse.courseId });

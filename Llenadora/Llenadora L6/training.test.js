@@ -334,6 +334,8 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.deepEqual(dashboard.assignments.filter(item => [collaboratorId, duplicate.id].includes(item.id)).map(item => [item.type, item.shart]),
     [['colaborador', 'FAKE-123'], ['colaborador', 'NO-APLICA']]);
   assert.deepEqual(dashboard.assignments.find(item => item.id === assignment.id).attempts.map(item => item.score), [0, 100, 100]);
+  assert.deepEqual(dashboard.assignments.find(item => item.id === assignment.id).attempts.map(item => item.courseId),
+    ['lavadora-l6', 'lavadora-l6', 'llenadora-l6']);
   assert.equal(dashboard.assignments.find(item => item.id === assignment.id).moduleAttempts.length, 0);
   for (const prefix of ['', '/l7']) {
     const sample = await fetch(base + prefix + '/api/v3/attempts', {
@@ -347,6 +349,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   }
   const global = await fetch(endpoint + 'admin', { headers: admin }).then(res => res.json());
   assert.deepEqual(global.history.map(item => item.scope), ['Llenadora L6', 'Llenadora L7']);
+  assert.deepEqual(global.history.map(item => item.courseId), ['llenadora-l6', 'llenadora-l7']);
   assert(global.history.every(item => item.answers.length === 10));
   const disk = await fs.readFile(path.join(temporary, 'capacitaciones.json'), 'utf8');
   assert(!disk.includes(subject.cedula) && !disk.includes(assignment.code) && !disk.includes(authorized.Cookie.split('=')[1]));

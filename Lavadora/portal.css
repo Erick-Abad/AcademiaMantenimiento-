@@ -48,6 +48,33 @@ a.study-card:hover { background: #e0f0ea; border-color: #34766c; text-decoration
 .study-arrow { position: absolute; right: .9rem; top: 50%; transform: translateY(-50%); }
 .study-card-locked { border-color: var(--border); background: #fafbfa; color: #405660; }
 .training-question-category { color: #0b6458; font-size: .85rem; font-weight: 700; }
+.chapter-nav:empty { display: none; }
+.procedure-completion .btn { min-height: 44px; }
+#history { display: grid; gap: .65rem; margin-top: 1rem; }
+.evaluation-course { border: 1px solid var(--border); border-radius: .85rem; overflow: hidden; }
+.evaluation-course > summary {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center;
+  gap: .7rem; padding: .85rem 1rem; background: #f3f8f6; color: var(--ink);
+  cursor: pointer; list-style: none; font-weight: 700;
+}
+.evaluation-course > summary::-webkit-details-marker { display: none; }
+.evaluation-course > summary::after { content: '+'; color: #0b655a; font-size: 1.25rem; line-height: 1; }
+.evaluation-course[open] > summary::after { content: '−'; }
+.evaluation-course > summary:hover { background: #e7f2ee; }
+.evaluation-course > summary:focus-visible { outline-offset: -3px; }
+.evaluation-course > summary small { border-radius: 2rem; background: #dcece6; padding: .2rem .55rem; color: #164e48; white-space: nowrap; }
+.evaluation-records { list-style: none; margin: 0; padding: 0 1rem; }
+.evaluation-records > li { padding: .85rem 0; }
+.evaluation-records > li + li { border-top: 1px solid var(--border); }
+.evaluation-record { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; overflow-wrap: anywhere; }
+.evaluation-record p { margin: .2rem 0; }
+.evaluation-note { display: grid; gap: .2rem; align-content: start; justify-items: end; }
+.evaluation-note span { border-radius: 2rem; padding: .15rem .55rem; font-size: .85rem; font-weight: 700; }
+.result-passed { background: #e1f1e8; color: #165743; }
+.result-failed { background: #fae9e4; color: #8a3c28; }
+.evaluation-empty { padding: .85rem 1rem; margin: 0; }
+.evaluation-bank { margin: 0 1rem .85rem; }
+.evaluation-bank li + li { margin-top: .45rem; }
 #participant-session-status:empty { display: none; }
 .training-item { padding: .75rem 0; border-bottom: 1px solid var(--border); }
 .training-item summary { display: list-item; }

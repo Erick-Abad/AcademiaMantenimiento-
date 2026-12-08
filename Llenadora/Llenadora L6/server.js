@@ -379,6 +379,7 @@ const training = createTraining(dataDirectory, {
           ? (index === 0 ? catalog : l7Catalog).find(entry => entry.code === item.code)
           : catalog[item.module];
         return {
+          courseId: index === 0 ? 'llenadora-l6' : 'llenadora-l7',
           scope: index === 0 ? 'Llenadora L6' : 'Llenadora L7', name: item.name, identifier: item.cn,
           title: manual?.title || item.code || 'Evaluación histórica',
           score: item.score, date: item.date, seconds: item.seconds,
