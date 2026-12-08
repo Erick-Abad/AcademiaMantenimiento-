@@ -9,7 +9,7 @@ globalThis.AcademiaBiblioteca = (() => {
   const btn = (label, href, style = '') => '<a class="btn ' + esc(style) + '" href="' + esc(href) + '">' + esc(label) + '</a>';
   const bar = (value, max, label) => '<progress value="' + value + '" max="' + max + '" aria-label="' + esc(label) + '"></progress>';
   const badge = text => '<span class="badge">' + esc(text) + '</span>';
-  const lineText = manual => manual.lines.map(line => 'Línea ' + line).join(' · ') || 'Línea por confirmar';
+  const lineText = manual => manual.lineLabel || manual.lines.map(line => 'Línea ' + line).join(' · ') || 'Línea por confirmar';
   const countLabel = (count, plural) => count + ' ' + (count === 1 ? plural.slice(0, -1) : plural);
 
   function filterSelect(name, label, options) {
@@ -19,14 +19,16 @@ globalThis.AcademiaBiblioteca = (() => {
 
   function page({ manuals, title, description, example, extra = '' }) {
     const distinct = key => [...new Set(manuals.map(manual => manual[key] || 'Por confirmar'))].sort();
+    const chapters = manuals.reduce((sum, manual) => sum + manual.chapters.length, 0);
     return '<section class="hero"><div><span class="eyebrow">ACADEMIA TÉCNICA DE ENVASADO · V3.0</span><h1>' + esc(title) + '</h1>' +
       '<p>' + esc(description) + '</p><a class="btn primary" href="#library-filters" data-library-focus>Buscar un procedimiento</a></div>' +
-      '<aside class="hero-summary"><strong>' + manuals.length + '</strong><span>procedimientos de estudio</span><strong>' +
-      manuals.reduce((sum, manual) => sum + manual.chapters.length, 0) + '</strong><span>capítulos</span></aside></section>' +
+      '<aside class="hero-summary"><strong>' + manuals.length + '</strong><span>' +
+      (manuals.length === 1 ? 'procedimiento' : 'procedimientos') + ' de estudio</span><strong>' +
+      chapters + '</strong><span>' + (chapters === 1 ? 'capítulo' : 'capítulos') + '</span></aside></section>' +
       '<section class="panel"><h2>Biblioteca de procedimientos</h2><form class="filters" id="library-filters"><label class="search">' +
       'Buscar por nombre, máquina o código<input type="search" name="search" placeholder="' + esc('Ej. ' + example) + '"></label>' +
       filterSelect('line', 'Línea en la fuente', [...new Set(manuals.flatMap(manual => manual.lines))].sort((a, b) => a - b)
-        .map(line => [line, 'Línea ' + line]).concat([['?', 'Por confirmar']])) +
+        .map(line => [line, 'Línea ' + line]).concat(manuals.some(manual => !manual.lines.length) ? [['?', 'Sin línea indicada']] : [])) +
       filterSelect('machine', 'Máquina', distinct('machine')) + filterSelect('category', 'Categoría', distinct('category')) +
       filterSelect('revision', 'Revisión', distinct('revision')) + '</form><p class="muted" id="library-count" aria-live="polite"></p>' +
       '<div id="library-cards" class="grid"></div></section>' + extra;
@@ -44,12 +46,14 @@ globalThis.AcademiaBiblioteca = (() => {
           (!filters.machine || manual.machine === filters.machine) && (!filters.category || manual.category === filters.category) &&
           (!filters.revision || (manual.revision || 'Por confirmar') === filters.revision) && words.every(word => corpus.includes(word));
       });
-      root.querySelector('#library-count').textContent = found.length + ' procedimientos';
+      root.querySelector('#library-count').textContent = countLabel(found.length, 'procedimientos');
       root.querySelector('#library-cards').innerHTML = found.length ? found.map(manual => {
         const done = completed(manual);
         return '<article class="manual-card"><div class="card-top">' + badge(manual.category) + '<span>' + esc(lineText(manual)) +
           '</span></div><h2><a href="' + manualLink(manual.code) + '">' + esc(manual.title) + '</a></h2><p class="code">' + esc(manual.code) +
-          ' · Rev. ' + esc(manual.revision || 'por confirmar') + '</p><p>' + esc(manual.objective) + '</p><div class="card-progress"><small>' +
+          ' · Rev. ' + esc(manual.revision || 'por confirmar') + '</p>' +
+          (manual.courseTitle ? '<p class="muted">' + esc(manual.courseTitle) + '</p>' : '') +
+          '<p>' + esc(manual.objective) + '</p><div class="card-progress"><small>' +
           (done === null ? countLabel(manual.chapters.length, 'capítulos') : done + '/' + manual.chapters.length + ' capítulos estudiados') +
           ' · ' + esc(countLabel(manual.itemCount ?? manual.questions.length, itemLabel)) + '</small>' +
           (done === null ? '' : bar(done, manual.chapters.length, 'Capítulos estudiados')) +

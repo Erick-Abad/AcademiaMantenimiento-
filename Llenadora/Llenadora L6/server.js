@@ -3,7 +3,7 @@ const { createReadStream } = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { adminAllowed, createLearningHandler } = require('./learning');
-const { createTraining } = require('./training');
+const { createTraining, libraryRoutes, resourcePath } = require('./training');
 const { createAdminAuth } = require('./admin-auth');
 const catalog = require('./content/catalog');
 
@@ -147,13 +147,13 @@ async function handleRequest(request, response) {
     return adminAuth.api(request, response, url.pathname.slice('/api/administracion/'.length), { readJsonBody, sendJson });
   }
   if (url.pathname.startsWith('/api/capacitacion/')) {
-    return training.api(request, response, url.pathname.slice('/api/capacitacion/'.length));
+    return training.api(request, response, url.pathname.slice('/api/capacitacion/'.length), url.searchParams.get('ruta'));
   }
-  if (['/capacitacion', '/administracion', '/lavadora', '/lavadora/l6', '/l6', '/l7'].includes(url.pathname)) {
+  if (['/capacitacion', '/administracion', '/l6', '/l7'].includes(url.pathname) || libraryRoutes.has(url.pathname + '/')) {
     response.writeHead(308, { Location: url.pathname + '/' + url.search });
     return response.end();
   }
-  if (['/', '/index.html', '/administracion/', '/lavadora/', '/lavadora/l6/'].includes(url.pathname)) {
+  if (['/', '/index.html', '/administracion/'].includes(url.pathname) || libraryRoutes.has(url.pathname)) {
     if (!['GET', 'HEAD'].includes(request.method)) {
       response.writeHead(405, { Allow: 'GET, HEAD' });
       return response.end();
@@ -168,11 +168,13 @@ async function handleRequest(request, response) {
       return response.end();
     }
     const requested = url.pathname.slice('/capacitacion/'.length);
-    const document = /^documentos\/(GYE-[A-Z0-9-]+)\.pdf$/.exec(requested);
+    const document = /^documentos\/([A-Z0-9]+(?:-[A-Z0-9]+)+)\.pdf$/.exec(requested);
     if (document) return serveFile(request, response, await training.documentPath(request, document[1]), 'private, no-store');
     const file = requested || 'index.html';
-    if (/^recursos\/(?:[6-9]|1\d|2[0-3])\.jpg$/.test(requested)) {
-      return serveFile(request, response, path.join(trainingRoot, 'L6', requested));
+    const resource = /^recursos\/(?:(?<course>[a-z0-9-]+)\/)?(?<lesson>[1-9]\d*)\.jpg$/.exec(requested);
+    if (resource) {
+      const file = resourcePath(resource.groups.course ?? 'lavadora-l6', Number(resource.groups.lesson));
+      if (file) return serveFile(request, response, path.join(projectRoot, file));
     }
     if (['index.html', 'portal.js', 'portal.css'].includes(file)) return serveFile(request, response, path.join(trainingRoot, file));
     return sendJson(response, 404, { error: 'Página de capacitación no encontrada.' });
@@ -319,7 +321,7 @@ const handleL7Learning = createLearningHandler(path.join(dataDirectory, 'l7'), {
 });
 const training = createTraining(dataDirectory, {
   readJsonBody, sendJson, authorizeAdmin: request => adminAuth.current(request),
-  documentDirectory: path.join(privateDocuments, 'Lavadora', 'L6', 'documentos'),
+  privateDocuments,
   libraries: [
     { title: 'Llenadora L6', route: '/l6/', catalog },
     { title: 'Llenadora L7', route: '/l7/', catalog: l7Catalog }

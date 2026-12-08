@@ -19,7 +19,7 @@
       <div><h1>Academia Técnica<br>de Envasado</h1>
         <p>Elige un equipo para estudiar sus clases.</p></div>
     </section>
-    <div class="grid">
+    <div class="grid" id="bibliotecas">
       <section class="panel">
         <h2>Llenadora</h2>
         <p>Estudia los procedimientos y practica con las clases de cada línea.</p>
@@ -30,8 +30,21 @@
       </section>
       <section class="panel">
         <h2>Lavadora de botellas</h2>
-        <p>Validación L6 · 18 clases interactivas sobre seguridad, operación y mantenimiento.</p>
-        <a class="btn primary" href="/lavadora/" data-local="http://localhost:3000/lavadora/">Abrir curso de Lavadora</a>
+        <p>Estudia la Validación L6 o la inspección integral de Línea 1.</p>
+        <div class="actions">
+          <a class="btn primary" href="/lavadora/" data-local="http://localhost:3000/lavadora/">Abrir Validación L6</a>
+          <a class="btn" href="/lavadora/l1/" data-local="http://localhost:3000/lavadora/l1/">Abrir Línea 1</a>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Pasteurizadora</h2>
+        <p>Línea 1 · Inspección integral del pasteurizador túnel Barry Wehmiller.</p>
+        <a class="btn primary" href="/pasteurizadora/" data-local="http://localhost:3000/pasteurizadora/">Abrir curso de Pasteurizadora</a>
+      </section>
+      <section class="panel">
+        <h2>Herramientas</h2>
+        <p>Cursos de uso seguro del taladro y de otras herramientas eléctricas de mantenimiento.</p>
+        <a class="btn primary" href="/herramientas/" data-local="http://localhost:3000/herramientas/">Abrir Herramientas</a>
       </section>
     </div>
   </main>
@@ -42,7 +55,7 @@
       document.querySelectorAll('[data-local]').forEach(link => { link.href = link.dataset.local; });
       document.querySelector('.brand').href = 'index.html';
     }
-    if (location.hash) {
+    if (location.hash && location.hash !== '#bibliotecas') {
       const oldLibrary = fromFile ? 'Llenadora/Llenadora%20L6/index.html' : '/l6/';
       location.replace(location.hash === '#admin' && !fromFile ? '/administracion/#evaluaciones' : oldLibrary + location.hash);
     }

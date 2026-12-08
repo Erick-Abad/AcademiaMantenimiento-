@@ -5,9 +5,15 @@ const modules = require('./modulos');
 
 const course = {
   id: 'lavadora-l6',
+  directory: 'Lavadora/L6',
+  libraryPath: '/lavadora/l6/',
+  aliases: ['/lavadora/'],
+  scope: 'Lavadora L6',
   libraryTitle: 'PTE Lavadora L6',
   title: 'Lavadora de botellas · Validación L6',
   sourceLine: 'Línea 2',
+  description: 'Validación L6 · Capacitación en seguridad, operación y mantenimiento de la lavadora de botellas.',
+  notice: 'Las fuentes identifican equipos de Línea 2. Confirma con Seguridad su aplicación al equipo.',
   passingScore: 70,
   documents: Object.entries(modules).map(([code, [title, machine, category, revision, objective]]) => ({
     code, ...sources[code], title, machine, category, revision, objective: objective.trim(), lines: [2]

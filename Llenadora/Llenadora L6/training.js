@@ -2,7 +2,23 @@ const path = require('node:path');
 const { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
 const { createJsonStore } = require('./learning');
-const courses = require('../../Lavadora/L6/curso');
+const toolCourses = [
+  ...require('../../Herramientas/Taladro/curso'),
+  ...require('../../Herramientas/Electricas/curso'),
+  ...require('../../Herramientas/Amoladora/curso'),
+  ...require('../../Herramientas/Fresadora/curso'),
+  ...require('../../Herramientas/Soldadura/curso')
+];
+const courses = [
+  ...require('../../Lavadora/L6/curso'),
+  ...require('../../Lavadora/L1/curso'),
+  ...require('../../Pasteurizadora/L1/curso'),
+  ...toolCourses
+];
+const libraryRoutes = new Map([
+  ...courses.flatMap(course => [course.libraryPath, ...(course.aliases ?? [])].map(route => [route, [course]])),
+  ['/herramientas/', toolCourses]
+]);
 
 const derive = promisify(scrypt);
 const digest = input => createHash('sha256').update(input).digest('hex');
@@ -11,11 +27,11 @@ const sessionSeconds = 12 * 60 * 60;
 const profiles = new Set(['operario', 'contratista']);
 const courseById = new Map(courses.map(course => [course.id, course]));
 const fresh = () => ({ assignments: [] });
-const catalog = courses.map(({ id, title, lessons, documents }) => ({
-  id, title, lessons: lessons.length, documents: documents.length
+const catalog = courses.map(({ id, title, scope, lessons, documents }) => ({
+  id, title, scope, lessons: lessons.length, documents: documents.length
 }));
-const teaching = courses.map(({ id, title, sourceLine, passingScore, lessons, documents }) => ({
-  id, title, sourceLine, passingScore, documents: documents.map(({ code, filename, pages }) => ({ code, filename, pages })),
+const teaching = courses.map(({ id, title, sourceLine, sourceContext, libraryPath, passingScore, lessons, documents }) => ({
+  id, title, sourceLine, sourceContext, libraryPath, passingScore, documents: documents.map(({ code, filename, pages }) => ({ code, filename, pages })),
   lessons: lessons.map(({ id, code, page, title, study, prompt, options }) => ({
     id, code, page, title, study, prompt, answer: options[0]
   }))
@@ -64,16 +80,19 @@ function summary(assignment) {
   const course = courseById.get(assignment.course);
   return {
     id: assignment.id, name: assignment.name, type: assignment.type, shart: assignment.shart, identityTail: assignment.identityTail,
-    course: course.title, completed: assignment.completed.length, total: course.lessons.length,
+    course: course.title, scope: course.scope, completed: assignment.completed.length, total: course.lessons.length,
     createdAt: assignment.createdAt, openedAt: assignment.openedAt, attempts: assignment.attempts
   };
 }
 
 function studyView(course) {
   return {
-    title: course.title, libraryTitle: course.libraryTitle, sourceLine: course.sourceLine, passingScore: course.passingScore,
+    title: course.title, libraryTitle: course.libraryTitle, libraryPath: course.libraryPath, sourceLine: course.sourceLine,
+    description: course.description, notice: course.notice, passingScore: course.passingScore,
     lessons: course.lessons.map(({ id, title, study, code, page, activity, picture }) => ({
-      id, title, study, code, page, activity, picture
+      id, title, study, code, page, activity, picture: {
+        ...picture, href: '/capacitacion/recursos/' + course.id + '/' + id + '.jpg'
+      }
     })),
     documents: course.documents.map(({ sha256, filename, ...document }) => document)
   };
@@ -106,7 +125,7 @@ function visibleExam(draft, course) {
   };
 }
 
-function createTraining(directory, { readJsonBody, sendJson, readHistory, authorizeAdmin, documentDirectory, libraries }) {
+function createTraining(directory, { readJsonBody, sendJson, readHistory, authorizeAdmin, privateDocuments, libraries }) {
   const store = createJsonStore(directory, 'capacitaciones.json', fresh);
   const failures = new Map();
 
@@ -203,7 +222,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
     return result;
   }
 
-  async function api(request, response, route) {
+  async function api(request, response, route, libraryPath) {
     const method = request.method;
     if (route === 'admin' || route.startsWith('admin/')) {
       if (!await authorizeAdmin(request)) fail(401, 'Inicia sesión en Administración.');
@@ -216,7 +235,19 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       return sendJson(response, 200, courseView(mustHaveAssignment(request, await store.read())));
     }
     if (method === 'GET' && route === 'biblioteca') {
-      return sendJson(response, 200, studyView(courseById.get('lavadora-l6')));
+      const library = libraryRoutes.get(libraryPath ?? '/lavadora/l6/');
+      if (!library) fail(404, 'Biblioteca no encontrada.');
+      const views = library.map(studyView);
+      if (views.length === 1) return sendJson(response, 200, views[0]);
+      return sendJson(response, 200, {
+        title: 'Herramientas', libraryTitle: 'Herramientas', libraryPath,
+        description: 'Cursos de uso seguro de herramientas de mantenimiento.',
+        notice: 'Consulta el procedimiento vigente y la autorización aplicable en tu planta antes de usar el equipo.',
+        documents: views.flatMap(view => view.documents.map(document => ({
+          ...document, courseTitle: view.documents.length > 1 ? view.title : undefined
+        }))),
+        lessons: views.flatMap(view => view.lessons)
+      });
     }
     if (method !== 'POST' || !['admin/assign', 'admin/code', 'enter', 'leave', 'study', 'exam', 'finish'].includes(route)) {
       fail(404, 'Ruta de capacitación no encontrada.');
@@ -267,12 +298,21 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
 
   async function documentPath(request, code) {
     if (!await authorizeAdmin(request)) fail(401, 'Inicia sesión en Administración para consultar el documento.');
-    const document = courses.flatMap(course => course.documents).find(item => item.code === code);
-    if (!document) fail(404, 'Documento no disponible.');
-    return path.join(documentDirectory, document.filename);
+    for (const course of courses) {
+      const document = course.documents.find(item => item.code === code);
+      if (document) return path.join(privateDocuments, course.directory, 'documentos', document.filename);
+    }
+    fail(404, 'Documento no disponible.');
   }
 
   return { api, documentPath };
 }
 
-module.exports = { createTraining };
+function resourcePath(courseId, lessonId) {
+  const course = courseById.get(courseId);
+  if (course?.lessons.some(lesson => lesson.id === lessonId)) {
+    return path.join(course.directory, 'recursos', lessonId + '.jpg');
+  }
+}
+
+module.exports = { createTraining, courses, libraryRoutes, resourcePath };

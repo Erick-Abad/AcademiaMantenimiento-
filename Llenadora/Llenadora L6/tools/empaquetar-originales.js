@@ -3,7 +3,7 @@ const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const catalog = require('../content/catalog');
 const l7Sources = require('../../Llenadora L7/content/sources');
-const lavadoraSources = require('../../../Lavadora/L6/fuentes.json');
+const { courses } = require('../training');
 
 const project = path.resolve(__dirname, '../../..');
 const files = [];
@@ -15,8 +15,8 @@ for (const [line, manuals] of [['L6', catalog], ['L7', catalog.forSources(l7Sour
     }
   }
 }
-for (const { filename } of Object.values(lavadoraSources)) {
-  files.push('Lavadora/L6/documentos/' + filename);
+for (const course of courses) {
+  for (const { filename } of course.documents) files.push(course.directory + '/documentos/' + filename);
 }
 
 const originals = [...new Set(files)];

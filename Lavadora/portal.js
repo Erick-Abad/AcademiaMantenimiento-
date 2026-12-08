@@ -13,7 +13,7 @@ let adminSession;
 let examId;
 let studyCourse;
 const adminPage = location.pathname === '/administracion/';
-const libraryPage = ['/lavadora/', '/lavadora/l6/'].includes(location.pathname);
+const libraryPage = !adminPage && location.pathname !== '/capacitacion/';
 const chapterLink = (code, index) => '#capitulo/' + encodeURIComponent(code) + '/' + index;
 const sections = [
   ['resumen', 'Resumen'],
@@ -59,17 +59,17 @@ function row(values) {
 }
 
 function enterPage() {
-  show('<section class="panel narrow"><span class="eyebrow">ACCESO DEL PARTICIPANTE</span><h1>Lavadora de botellas · Validación L6</h1>' +
-    '<p class="training-intro">El curso incluye 18 competencias, 10 PDF y una evaluación. Ingresa el código que te entregó el administrador y valida tu cédula para comenzar.</p>' +
+  show('<section class="panel narrow"><h1>Acceso del participante</h1>' +
+    '<p class="training-intro">Ingresa tu código y cédula para abrir las clases y la evaluación de tu curso asignado.</p>' +
     '<form id="enter"><label>Código de acceso<input name="code" maxlength="19" autocomplete="off" required></label>' +
     '<label>Cédula<input name="cedula" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" type="password" required></label>' +
     '<p class="feedback training-error" role="status"></p><button class="primary">Validar e ingresar</button></form>' +
-    '<p><a href="/lavadora/">Ver las clases sin código</a></p></section>');
+    '<p><a href="/#bibliotecas">Ver bibliotecas de estudio</a></p></section>');
 }
 
 function lessonBody(lesson) {
   const { activity, picture } = lesson;
-  const image = '/capacitacion/recursos/' + lesson.id + '.jpg';
+  const image = safe(picture.href);
   const answers = activity.options.map((option, index) => ({ option, correct: index === 0 }));
   const first = lesson.id % answers.length;
   const ordered = answers.slice(first).concat(answers.slice(0, first));
@@ -108,7 +108,8 @@ function modulePage(manual, completed) {
       safe(chapter.title) + '</span><small>' + (completed?.includes(chapter.id) ? 'Estudiado · ' : '') + 'p. ' + chapter.page + '</small></a></li>').join('') +
     '</ol></section><section class="panel"><h2>Control documental</h2><dl class="metadata"><div><dt>Código</dt><dd>' + safe(manual.code) +
     '</dd></div><div><dt>Revisión</dt><dd>' + safe(manual.revision || 'Por confirmar') + '</dd></div><div><dt>Máquina</dt><dd>' +
-    safe(manual.machine) + '</dd></div><div><dt>Línea en la fuente</dt><dd>' + safe(libraryView.lineText(manual)) + '</dd></div></dl></section>');
+    safe(manual.machine) + '</dd></div><div><dt>Línea en la fuente</dt><dd>' + safe(libraryView.lineText(manual)) + '</dd></div>' +
+    (manual.origin ? '<div><dt>Origen del procedimiento</dt><dd>' + safe(manual.origin) + '</dd></div>' : '') + '</dl></section>');
 }
 
 function chapterPage(manual, index, completed) {
@@ -148,13 +149,11 @@ function renderStudy() {
         safe(item.title) + '</a></td><td>' + safe(item.picture.code) + ', p. ' + item.picture.page + '</td></tr>'))) + '</section>');
   }
   const extra = completed ? evaluationPanel(course) :
-    '<section class="panel"><h2>Evaluación del curso completo</h2><p>Ingresa con tu código para registrar el avance y rendir la evaluación.</p>' +
+    '<section class="panel"><h2>Evaluación con código</h2><p>Ingresa con tu código para registrar el avance y rendir la evaluación del curso asignado.</p>' +
     libraryView.btn('Acceso con código', '/capacitacion/') + '</section>';
   show(libraryView.page({
-    manuals: modules, title: course.libraryTitle, example: 'GYE-ENV-SOP-217',
-    description: 'Validación L6 · Capacitación en seguridad, operación y mantenimiento de la lavadora de botellas',
-    extra: '<p class="notice">Las fuentes identifican equipos de ' + safe(course.sourceLine) +
-      '. Confirma con Seguridad su aplicación al equipo.</p>' + extra
+    manuals: modules, title: course.libraryTitle, example: course.documents[0].code,
+    description: course.description, extra: '<p class="notice">' + safe(course.notice) + '</p>' + extra
   }));
   libraryView.populate(app, modules, manual => completed ? manual.chapters.filter(item => completed.includes(item.id)).length : null, 'retos');
 }
@@ -163,15 +162,20 @@ function renderCourse(course) {
   studyCourse = course;
   document.title = course.libraryTitle + ' | Academia Técnica de Envasado';
   const brand = document.getElementById('washer-brand');
-  brand.innerHTML = 'PTE Lavadora <small>L6 · Academia Técnica V3.0</small>';
-  document.getElementById('washer-menu').hidden = false;
+  brand.textContent = course.libraryTitle;
+  const equipmentMenu = document.getElementById('washer-menu');
+  equipmentMenu.hidden = false;
+  for (const link of equipmentMenu.querySelectorAll('a')) {
+    if (course.libraryPath.startsWith(link.pathname)) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
   for (const link of document.querySelectorAll('[data-washer-nav]')) link.href = '#' + link.dataset.washerNav;
   renderStudy();
 }
 
 function renderExam(exam) {
   examId = exam.id;
-  show('<section class="panel"><h1>Evaluación · Lavadora de botellas</h1><form id="exam" class="training-exam">' +
+  show('<section class="panel"><h1>Evaluación · ' + safe(studyCourse.libraryTitle) + '</h1><form id="exam" class="training-exam">' +
     exam.questions.map((question, index) => '<fieldset><legend>' + (index + 1) + '. ' + safe(question.prompt) + '</legend>' +
       question.options.map((option, position) => '<label class="radio-choice"><input type="radio" name="q' + index + '" value="' + position +
         '" required><span>' + safe(option) + '</span></label>').join('') + '</fieldset>').join('') +
@@ -183,7 +187,7 @@ function renderResult(attempt) {
   show('<section class="panel"><h1>' + (attempt.passed ? 'Aprobado' : 'No aprobado') + '</h1><p class="score">' + attempt.score + '<small>/100</small></p>' +
     '<p>' + attempt.correct + ' de ' + attempt.answers.length + ' respuestas correctas.</p>' +
     (wrong.length ? '<h2>Temas para reforzar</h2><ul class="training-docs">' + wrong.map(answer => '<li><strong>' + safe(answer.title) +
-      '</strong> · ' + safe(answer.expected) + ' · Guía de validación, fila ' + answer.id +
+      '</strong> · ' + safe(answer.expected) + ' · ' + safe(answer.code) + ', p. ' + answer.page +
       '</li>').join('') + '</ul>' : '') +
     '<button id="return-course" class="primary">Volver al curso</button><p class="feedback training-error" role="status"></p></section>');
 }
@@ -223,7 +227,8 @@ function renderAdmin(data) {
     '<section class="panel admin-view" id="view-evaluaciones"><h2>Evaluaciones registradas</h2>' +
     '<p><a href="/l6/#admin">Detalle Llenadora L6</a> · <a href="/l7/#admin">Detalle Llenadora L7</a></p>' +
     '<div class="training-data"><label>Filtrar por sección<select id="history-filter"><option value="">Todas</option>' +
-    '<option value="Lavadora L6">Lavadora L6</option><option value="Llenadora L6">Llenadora L6</option><option value="Llenadora L7">Llenadora L7</option></select></label>' +
+    [...new Set([...data.catalog.map(course => course.scope), ...data.libraries.map(library => library.title)])].map(scope =>
+      '<option value="' + safe(scope) + '">' + safe(scope) + '</option>').join('') + '</select></label>' +
     '<label>Buscar persona, identificador o evaluación<input id="history-search" type="search"></label></div><div id="history"></div></section>' +
     '<section class="panel admin-view" id="view-cuentas"><h2>Administradores</h2>' +
     table(['Nombre', 'Estado'], adminSession.accounts.map(account => row([account.name, account.active ? 'Activa' : 'Contraseña pendiente']))) + '</section>');
@@ -234,7 +239,7 @@ function renderAdmin(data) {
 
 function coursePreview(course) {
   return '<p>' + course.lessons.length + ' competencias · ' + course.documents.length + ' PDF · Aprobación ' + course.passingScore + '/100.</p>' +
-    '<p>Los PDF identifican equipos de ' + safe(course.sourceLine) + '.</p>' +
+    '<p>' + safe(course.sourceContext || 'Los PDF identifican equipos de ' + course.sourceLine + '.') + '</p>' +
     '<details class="training-item"><summary>Competencias y contenido de estudio</summary><ol>' +
     course.lessons.map(lesson => '<li><strong>' + safe(lesson.title) + '</strong><p>' + safe(lesson.study) + '</p>' +
       '<a href="' + sourceLink(lesson.code, lesson.page) + '" target="_blank" rel="noopener">' + safe(lesson.code) + ' · página ' + lesson.page + '</a></li>').join('') +
@@ -248,7 +253,7 @@ function coursePreview(course) {
 
 function teachingCatalog(data) {
   const assigned = data.teaching.map(course => '<article class="training-preview"><h3>' + safe(course.title) + '</h3>' +
-    '<p><a href="/lavadora/">Ver las clases en la biblioteca</a></p>' + coursePreview(course) +
+    '<p><a href="' + safe(course.libraryPath) + '">Ver las clases en la biblioteca</a></p>' + coursePreview(course) +
     '<p><a href="#preparar" data-prepare-course="' + safe(course.id) + '">Asignar este curso</a></p></article>');
   const libraries = data.libraries.map(library => '<details class="training-item"><summary>' + safe(library.title) +
     ' · ' + library.modules.length + ' módulos de biblioteca</summary><p><a href="' + safe(library.trace) +
@@ -289,11 +294,11 @@ function showTables() {
       item.name, typeLabel(item.type), '••••' + item.identityTail, item.shart, item.course, item.completed + '/' + item.total,
       item.attempts.some(attempt => attempt.passed) ? 'Aprobado' : item.attempts.length ? 'No aprobado' : item.openedAt ? 'En curso' : 'Sin ingresar'
     ]).replace('</tr>', '<td><button type="button" data-code="' + safe(item.id) + '">Generar nuevo código</button></td></tr>')));
-  const lavadora = adminData.assignments.flatMap(item => item.attempts.map(attempt => ({
-    ...attempt, scope: 'Lavadora L6', name: item.name, identifier: item.shart || '••••' + item.identityTail,
+  const courseHistory = adminData.assignments.flatMap(item => item.attempts.map(attempt => ({
+    ...attempt, scope: item.scope, name: item.name, identifier: item.shart || '••••' + item.identityTail,
     title: item.course, date: attempt.finishedAt, seconds: Math.max(0, Math.round((new Date(attempt.finishedAt) - new Date(attempt.startedAt)) / 1000))
   })));
-  const history = [...lavadora, ...adminData.history].filter(item => (!scope || item.scope === scope) &&
+  const history = [...courseHistory, ...adminData.history].filter(item => (!scope || item.scope === scope) &&
     [item.name, item.identifier, item.title].some(value => String(value ?? '').toLowerCase().includes(search)))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   document.getElementById('history').innerHTML = table(['Sección', 'Participante', 'Identificador', 'Evaluación', 'Fecha', 'Duración', 'Nota', 'Resultado', 'Respuestas'],
@@ -327,7 +332,7 @@ async function route() {
     } else if (studyCourse) {
       renderStudy();
     } else {
-      renderCourse(await request(libraryPage ? 'biblioteca' : 'course'));
+      renderCourse(await request(libraryPage ? 'biblioteca?ruta=' + encodeURIComponent(location.pathname) : 'course'));
     }
   } catch (error) {
     if (adminPage && error.status === 401) {
@@ -428,7 +433,7 @@ app.addEventListener('click', async event => {
       studyCourse = null;
       document.getElementById('washer-brand').textContent = 'Academia Técnica de Envasado';
       document.getElementById('washer-menu').hidden = true;
-      for (const link of document.querySelectorAll('[data-washer-nav]')) link.href = '/lavadora/l6/#' + link.dataset.washerNav;
+      for (const link of document.querySelectorAll('[data-washer-nav]')) link.href = '/#bibliotecas';
       history.replaceState(null, '', '/capacitacion/');
       enterPage();
     }
