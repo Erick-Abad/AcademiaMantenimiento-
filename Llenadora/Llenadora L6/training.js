@@ -4,6 +4,8 @@ const { promisify } = require('node:util');
 const { createJsonStore } = require('./learning');
 const { trainingExample } = require('./training-example');
 const supplementalBanks = require('./preguntas-cursos');
+const appliedBanks = require('./preguntas-aplicadas');
+const { shared: llenadoraContent, compactSafety } = require('./contenido-ensenanza');
 const { safetyPlans, safetyQuestions } = require('./seguridad-cursos');
 const l6Manuals = require('./content/catalog');
 const l7Manuals = l6Manuals.forSources(require('../Llenadora L7/content/sources'));
@@ -33,10 +35,10 @@ const cookieName = 'pte_training';
 const sessionSeconds = 12 * 60 * 60;
 const courseBankSize = 30;
 const courseExamSize = 8;
-const examSafetyCount = 5;
+const examSafetyCount = 4;
 const minimumSafetyBank = 10;
 const minimumProcedureBank = 8;
-const courseBankVersion = 3;
+const courseBankVersion = 4;
 const profiles = new Set(['colaborador', 'contratista']);
 const courseById = new Map(courses.map(course => [course.id, course]));
 const fresh = () => ({ assignments: [] });
@@ -53,12 +55,12 @@ const teaching = courses.map(course => ({
       ? '/capacitacion/documentos/' + encodeURIComponent(code) + '.pdf?curso=' + encodeURIComponent(course.id)
       : url
   })),
-  lessons: course.lessons.map(({ id, code, page, title, study, prompt, options }) => ({
-    id, code, page, title, study, prompt, answer: options[0]
+  lessons: course.lessons.map(({ id, code, page, reference, title, study, prompt, options }) => ({
+    id, code, page, reference, title, study, prompt, answer: options?.[0]
   })),
   safety: courseSafety(course),
-  questionBank: questionsForCourse(course).map(({ prompt, options, code, page, safety }) => ({
-    prompt, answer: options[0], code, page, safety
+  questionBank: questionsForCourse(course).map(({ prompt, options, code, page, reference, safety }) => ({
+    prompt, answer: options[0], code, page, reference, safety
   }))
 }));
 const date = () => new Date().toISOString();
@@ -77,19 +79,20 @@ function createLlenadoraCourse(id, scope, directory, libraryPath, manuals) {
     const page = manual.pages.find(item => item.number === pageNumber) || manual.pages[0];
     const imagePage = [page, ...manual.pages].find(item => item.thumbnails?.length || item.figures?.length);
     const image = imagePage?.thumbnails?.[0] || imagePage?.figures?.[0];
-    const options = [...new Set([chapter.title, ...manual.chapters
-      .filter((_, index) => index !== chapterIndex)
-      .map(item => item.title)])].slice(0, 4);
+    const content = (id === 'llenadora-l7' ? compactSafety[manual.code] : null) ?? llenadoraContent[manual.code];
+    const point = content?.[chapterIndex];
+    if (!point) throw new Error('Falta material de estudio para ' + manual.code + ', capítulo ' + (chapterIndex + 1));
+    const practice = manual.questions.find(question => question.chapter === chapterIndex + 1 &&
+      point.toLocaleLowerCase('es').includes(question.options[0].toLocaleLowerCase('es')) &&
+      !/revisi[oó]n|hist[oó]rico|p[aá]gina|c[oó]digo/i.test(question.prompt));
     const activity = {
       objective: chapter.title,
-      points: [chapter.description || manual.objective, page.topic || chapter.title],
-      prompt: '¿Qué tema se estudia en este capítulo?',
-      options,
-      feedback: 'Contrasta tu respuesta con el procedimiento y sus advertencias.'
+      points: [point],
+      ...(practice && { prompt: practice.prompt, options: practice.options, feedback: point })
     };
     return {
       id: nextLessonId++, code: manual.code, page: pageNumber, title: chapter.title,
-      study: chapter.description || manual.objective, prompt: activity.prompt, options,
+      study: point, prompt: activity.prompt, options: activity.options,
       activity, picture: image ? {
         href: '/capacitacion/recursos/' + id + '/' + (nextLessonId - 1) + '.jpg',
         file: path.join(directory, image), code: manual.code, page: imagePage.number,
@@ -100,7 +103,7 @@ function createLlenadoraCourse(id, scope, directory, libraryPath, manuals) {
   return {
     id, directory, libraryPath, scope, libraryTitle: scope, title: scope,
     sourceLine: '', description: 'Biblioteca de procedimientos y capacitaciones de ' + scope + '.',
-    notice: 'Consulta el documento original y confirma su vigencia y aplicación con Seguridad.',
+    notice: 'Confirma el equipo, la línea y los controles vigentes con Seguridad antes de aplicar lo aprendido.',
     passingScore: 70, moduleQuestionBanks, documents, lessons
   };
 }
@@ -145,12 +148,14 @@ function mustHaveAssignment(request, state) {
 
 function questionsFor(course, code, lessons = course.lessons.filter(lesson => lesson.code === code)) {
   const bank = course.moduleQuestionBanks?.[code];
-  if (bank) return bank.map(({ prompt, options, page }, index) => ({
-    ...(lessons.find(lesson => lesson.page === page) || lessons[0]), id: code + '-' + (index + 1), page, prompt, options
-  }));
+  if (bank) return bank.map(({ prompt, options, page, chapter }, index) => {
+    const lesson = lessons[chapter - 1] ?? lessons.find(item => item.page === page) ?? lessons[0];
+    return { ...lesson, id: code + '-' + (index + 1), lessonId: lesson.id, page, prompt, options };
+  });
   const extra = course.moduleQuestions?.[code] || [];
+  const pagedLessons = lessons.filter(lesson => !lesson.reference);
   return lessons.concat(extra.map(([prompt, ...options], index) => ({
-    ...lessons[index % lessons.length], id: code + '-' + (index + 1), prompt, options
+    ...pagedLessons[index % pagedLessons.length], id: code + '-' + (index + 1), prompt, options
   })));
 }
 
@@ -189,15 +194,19 @@ function questionsForCourse(course) {
   const additional = [...(supplement || []), ...(safetyQuestions[course.id] || [])].map(([lessonId, prompt, ...options], index) => ({
     ...course.lessons.find(lesson => lesson.id === lessonId), id: 'adicional-' + (index + 1), prompt, options, lessonId
   }));
+  const applied = (appliedBanks[course.id] || []).map(([lessonId, explicitSafety, prompt, ...options]) => ({
+    ...course.lessons.find(lesson => lesson.id === lessonId), id: 'aplicada-' + lessonId, prompt, options, lessonId, explicitSafety
+  }));
   const banks = course.documents.map(({ code }) => {
     const questions = questionsFor(course, code).map(question => ({
-      ...question, lessonId: typeof question.id === 'number' ? question.id :
-        course.lessons.find(lesson => lesson.code === code && lesson.page === question.page)?.id
+      ...question, lessonId: question.lessonId ?? (typeof question.id === 'number' ? question.id :
+        course.lessons.find(lesson => lesson.code === code && lesson.page === question.page)?.id)
     }));
-    const practice = supplement ? course.lessons.filter(lesson => lesson.code === code).map(lesson => ({
+    const practice = supplement ? course.lessons.filter(lesson => lesson.code === code && lesson.activity.prompt).map(lesson => ({
       ...lesson, id: 'practica-' + lesson.id, lessonId: lesson.id, prompt: lesson.activity.prompt, options: lesson.activity.options
     })) : [];
-    return [...questions, ...practice, ...additional.filter(question => question.code === code)];
+    return [...applied.filter(question => question.code === code), ...questions, ...practice,
+      ...additional.filter(question => question.code === code)];
   })
     .filter(bank => bank.length);
   const questions = [];
@@ -209,14 +218,23 @@ function questionsForCourse(course) {
       while (question && seenPrompts.has(questionKey(question))) question = bank.next().value;
       if (!question) continue;
       seenPrompts.add(questionKey(question));
-      const safety = (!course.moduleQuestionBanks && safetyLessons.has(question.lessonId)) ||
+      const safety = question.explicitSafety ?? ((!course.moduleQuestionBanks && safetyLessons.has(question.lessonId)) ||
         (Boolean(course.moduleQuestionBanks) &&
-          /\b(?:DPA|EPP|SAM|LOTOTO|bloqueo|aislamiento|guarda|riesgos?|peligros?|inseguras?|habilitadas|autorizar el acceso)\b/i.test(question.prompt));
+          /\b(?:DPA|EPP|SAM|LOTOTO|bloqueo|aislamiento|guardas?|seguridad|riesgos?|peligros?|inseguras?|habilitadas|autorizar el acceso|cartilla corresponde a la envasadora)\b/i.test(question.prompt)));
       questions.push({ ...question, safety });
       remaining.push(bank);
     }
   }
-  const selected = new Set(questions.filter(question => question.safety).slice(0, minimumSafetyBank));
+  if (course.moduleQuestionBanks) {
+    // Give precedence to applying a control, identifying a symptom, or making a decision.
+    const metadata = /\b(?:código|revisión|histórico|página|título|referencia|jornadas|alcance|propósito|objetivo|estandariza|supervisa|describe el procedimiento|cubre el SOP|según el SWI|verifican? el cumplimiento|figura marcado|contradicción|aplica)\b/i;
+    questions.sort((left, right) => Number(metadata.test(left.prompt)) - Number(metadata.test(right.prompt)));
+  }
+  const selected = new Set(questions.filter(question => question.explicitSafety !== undefined));
+  const missingSafety = Math.max(0, minimumSafetyBank - [...selected].filter(question => question.safety).length);
+  for (const question of questions.filter(question => question.safety && !selected.has(question)).slice(0, missingSafety)) {
+    selected.add(question);
+  }
   const represented = new Set([...selected].map(question => question.code));
   for (const question of questions) {
     if (represented.has(question.code)) continue;
@@ -300,10 +318,10 @@ function studyView(course, includeOriginals = false, state = null) {
     description: course.description, notice: course.notice, passingScore: course.passingScore,
     safety,
     lessons: course.lessons.map(lesson => {
-      const { id, title, study, code, page, activity, picture } = lesson;
+      const { id, title, study, code, page, reference, activity, picture } = lesson;
       const access = state && lessonAccess(safety, lesson, state);
       if (access && (access.pending.length || access.moduleReview)) return { id, title, code, page, ...access };
-      return { id, title, study, code, page, activity, picture: picture ? {
+      return { id, title, study, code, page, reference, activity, picture: picture ? {
         description: picture.description, code: picture.code, page: picture.page,
         href: picture.href || '/capacitacion/recursos/' + course.id + '/' + id + '.jpg'
       } : null };
@@ -462,7 +480,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
     const answers = selectedQuestions.map((lesson, index) => {
       const selected = draft.orders[index][input.answers[index]];
       return {
-        id: lesson.id, title: lesson.title, prompt: lesson.prompt, code: lesson.code, page: lesson.page,
+        id: lesson.id, title: lesson.title, prompt: lesson.prompt, code: lesson.code, page: lesson.page, reference: lesson.reference,
         correct: selected === 0, selected: lesson.options[selected], expected: lesson.options[0]
       };
     });
@@ -628,7 +646,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       if (!course.lessons.every(lesson => courseState.completed.includes(lesson.id))) {
         fail(409, 'Completa todos los capítulos del curso antes de rendir la evaluación.');
       }
-      const bankVersion = course.bankVersion ?? courseBankVersion;
+      const bankVersion = courseBankVersion + ':' + (course.bankVersion ?? 0);
       if (courseState.draft &&
           (courseState.draft.bankVersion !== bankVersion ||
            !Array.isArray(courseState.draft.questionIndexes) || courseState.draft.questionIndexes.length !== courseExamSize ||

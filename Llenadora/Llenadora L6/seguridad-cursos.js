@@ -1,7 +1,7 @@
 // Los identificadores pertenecen a capítulos existentes y conservan su fuente.
 const safetyPlans = {
-  'lavadora-l6': { first: [6], checks: [], topics: [] },
-  'lavadora-l1': { first: [1], checks: [], topics: [] },
+  'lavadora-l6': { first: [6, 24, 25, 26, 27, 28], checks: [], topics: [] },
+  'lavadora-l1': { first: [9, 10, 11, 1], checks: [], topics: [] },
   'pasteurizadora-l1': { first: [8, 9, 10, 1, 2, 3], checks: [], topics: [] },
   'herramientas-taladro': { first: [1, 2], checks: [], topics: [7] },
   'herramientas-electricas': { first: [1], checks: [], topics: [4, 7, 8, 10] },

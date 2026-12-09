@@ -20,13 +20,13 @@ const chapters = [
     code: workshop, page: 4, figure: 'Antorcha TIG y conjunto para soldadura con electrodo revestido',
     title: 'Diferencias entre TIG y electrodo revestido',
     points: [
-      'El procedimiento distingue el equipo TIG, con antorcha, tungsteno y suministro de argón, del equipo de arco con portaelectrodo y electrodo revestido.',
+      'Identifica el conjunto TIG por su antorcha, tungsteno y suministro de argón. Para electrodo revestido, reconoce el portaelectrodo y el consumible correspondiente.',
       'Confirma el proceso y el consumible con el procedimiento aplicable. Los accesorios y sus conexiones deben corresponder al modelo.',
       'En TIG, asegura el cilindro de gas y verifica que estén disponibles la hoja de seguridad y los controles para su manejo.'
     ],
     practice: ['Un cilindro de argón está listo para conectarse, pero quedó sin asegurar. ¿Qué haces?',
       'Detienes la preparación hasta que el cilindro esté asegurado', 'Lo conectas y lo aseguras después', 'Lo apoyas contra el equipo durante la tarea'],
-    feedback: 'El procedimiento exige asegurar los cilindros de gas comprimido.',
+    feedback: 'Asegura los cilindros de gas comprimido antes de preparar el puesto.',
     exam: ['¿Qué componente distingue al conjunto TIG descrito?',
       'La antorcha con electrodo de tungsteno', 'El cepillo para retirar escoria', 'El extintor del área', 'El portaelectrodo de la soldadura con electrodo revestido']
   },
@@ -40,7 +40,7 @@ const chapters = [
     ],
     practice: ['Necesitas corregir una conexión y la máquina está energizada. ¿Qué haces primero?',
       'Detienes la preparación y desenergizas conforme al procedimiento', 'Cambias la conexión con el mando al mínimo', 'Usas otra pinza sin verificar el circuito'],
-    feedback: 'El procedimiento exige preparar las conexiones con la máquina desenergizada.',
+    feedback: 'Prepara las conexiones con la soldadora desenergizada.',
     exam: ['¿En qué estado debe estar la máquina al preparar las conexiones?',
       'Desenergizada', 'Encendida a corriente mínima', 'Con el arco activo', 'En cualquier estado si la pinza está seca']
   },
@@ -68,7 +68,7 @@ const chapters = [
     ],
     practice: ['El permiso se preparó, pero falta firmar el certificado de trabajo en caliente. ¿Qué haces?',
       'Esperas a que se completen las aprobaciones antes de iniciar', 'Inicias si el operador tiene experiencia', 'Pides que lo firmen al concluir'],
-    feedback: 'El SWI indica completar y firmar los permisos y certificados antes de iniciar.',
+    feedback: 'Completa y firma los permisos y certificados requeridos antes de iniciar el trabajo en caliente.',
     exam: ['¿Qué documento de apoyo se verifica para la tarea de soldadura?',
       'El certificado de trabajo en caliente', 'La lista de repuestos del taller', 'El registro de limpieza de la máquina', 'La hoja de inventario de consumibles']
   },

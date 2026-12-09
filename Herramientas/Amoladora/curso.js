@@ -76,7 +76,7 @@ const chapters = [
     code: visualGuide, page: 2, figure: 'Ubicación de la guarda en la amoladora',
     title: 'Inspección visual de la guarda y el interruptor',
     points: [
-      'La guía visual señala el cable, el disco, la sujeción, la guarda y el interruptor como puntos de verificación.',
+      'Antes de enchufar la amoladora, inspecciona el cable, el disco, su sujeción, la guarda y el interruptor.',
       'Comprueba que la guarda corresponda al accesorio y esté bien instalada y orientada para proteger al operador.',
       'Si el cable, la guarda o el interruptor muestran daño, retira y reporta la herramienta antes de usarla.'
     ],
@@ -104,7 +104,7 @@ const chapters = [
     code: visualGuide, page: 4, figure: 'Comparación visual entre una posición de corte incorrecta y una adecuada',
     title: 'Diferencias entre corte y desbaste',
     points: [
-      'La guía ilustra que el corte y el desbaste requieren posiciones distintas, además de un disco y una guarda adecuados.',
+      'Para cambiar entre corte y desbaste, identifica la superficie de trabajo del disco, la guarda compatible y la posición de uso indicada en el accesorio.',
       'Evita cargar lateralmente un disco de corte. Sigue la posición, los límites y las superficies de contacto indicadas para el accesorio aprobado.',
       'Si cambias de tarea, revisa la compatibilidad del conjunto antes de volver a operar.'
     ],

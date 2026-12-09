@@ -204,6 +204,13 @@ async function main() {
     await waitFor(() => evaluate('document.querySelector(".training-figure img")?.naturalWidth > 0'), 'figura de Lavadora L1');
     await evaluate('document.querySelector("[data-practice-choice=correct]").click()');
     assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /^Correcto\./);
+    await evaluate('location.hash = "#seguridad/GYE-ENV-SWI-1014"');
+    await waitFor(() => evaluate('!!document.querySelector("#course-safety .study-grid")'), 'Seguridad de Lavadora L1');
+    assert.equal(await evaluate('document.querySelectorAll("#course-safety .study-grid a").length'), 4);
+    await evaluate('document.querySelector("#course-safety .study-grid a").click()');
+    await waitFor(() => evaluate('!!document.querySelector("[data-scenario-choice]")'), 'SAM y LOTOTO integrado en Lavadora L1');
+    await evaluate('document.querySelector(\'[data-scenario-step]:not([hidden]) [data-scenario-choice="correct"]\').click()');
+    assert(await evaluate('document.querySelector("[data-scenario-progress]").textContent === "1 de 2 resueltos"'));
     await send('Page.navigate', { url: base + 'bibliotecas/' });
     await waitFor(() => evaluate('!!document.querySelector(\'main a[href="/pasteurizadora/"]\')'), 'Pasteurizadora en Bibliotecas de estudio');
     await evaluate('document.querySelector(\'main a[href="/pasteurizadora/"]\').click()');
@@ -218,8 +225,15 @@ async function main() {
     await evaluate('document.querySelector("#course-safety .study-grid a").click()');
     await waitFor(() => evaluate('document.querySelector(".study-source")?.textContent.includes("Cervecería de Boyacá")'), 'LOTOTO con planta identificada');
     assert(await evaluate('document.querySelector(".study-page-nav a").getAttribute("href") === "#seguridad/GYE-ENV-SWI-1013"'));
-    await evaluate('document.querySelector("[data-practice-choice=correct]").click()');
-    assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /^Correcto\./);
+    const activeCase = '[data-scenario-step]:not([hidden])';
+    await evaluate(`document.querySelector('${activeCase} [data-scenario-choice="incorrect"]').click()`);
+    assert(await evaluate(`document.querySelector('${activeCase} [role="status"]').textContent.includes("no identifica")`));
+    assert(await evaluate(`document.querySelector('${activeCase} [data-scenario-next]').disabled`));
+    for (let i = 0; i < 2; i++) {
+      await evaluate(`document.querySelector('${activeCase} [data-scenario-choice="correct"]').click()`);
+      await evaluate(`document.querySelector('${activeCase} [data-scenario-next]').click()`);
+    }
+    assert(await evaluate('document.querySelector("[data-scenario-progress]").textContent === "2 de 2 resueltos"'));
     assert(await evaluate('!Array.from(document.links).some(link => link.pathname.endsWith(".pdf"))'));
     await send('Page.navigate', { url: base + 'bibliotecas/' });
     await waitFor(() => evaluate('Array.from(document.querySelectorAll(".library-directory h2")).some(item => item.textContent === "Lavadora de botellas")'), 'Lavadora en Bibliotecas de estudio');
@@ -274,7 +288,7 @@ async function main() {
     await evaluate('document.querySelector("#assign").elements.namedItem("courses").options[0].selected = true');
     await evaluate('document.querySelector("#assign").elements.namedItem("courses").dispatchEvent(new Event("change", { bubbles: true }))');
     assert.equal(await evaluate('document.querySelector("#assign").elements.courses.selectedOptions[0].value'), 'lavadora-l6');
-    assert.equal(await evaluate('document.querySelector("#assignment-preview li").textContent.includes("10 PDF · 18 capítulos")'), true);
+    assert.equal(await evaluate('document.querySelector("#assignment-preview li").textContent.includes("10 PDF · 23 capítulos")'), true);
     await evaluate('document.querySelector("#assign").elements.type.value = "colaborador"');
     await evaluate('document.querySelector("#assign").elements.type.dispatchEvent(new Event("change", { bubbles: true }))');
     assert(await evaluate('!document.getElementById("assignment-shart").hidden && document.querySelector("#assign").elements.shart.required'));
@@ -456,7 +470,7 @@ async function main() {
     await evaluate('document.querySelector(".teaching-card a:first-of-type").click()');
     await waitFor(() => evaluate('!!document.querySelector("#library-cards")'), 'volver al curso asignado');
     await evaluate('document.querySelector("#participant-evaluation").click()');
-    await waitFor(() => evaluate('document.querySelector("#course-evaluation")?.textContent.includes("18 capítulos pendientes")'), 'evaluación visible sin avance');
+    await waitFor(() => evaluate('document.querySelector("#course-evaluation")?.textContent.includes("23 capítulos pendientes")'), 'evaluación visible sin avance');
     assert(await evaluate('!document.querySelector("#start-exam")'));
     assert.equal(await evaluate('document.querySelectorAll(".module-card-evaluation a").length'), 0);
     await go('#capitulo/GYE-ENV-SOP-217/1', 'a[href="#seguridad/GYE-ENV-SOP-217"]');
@@ -469,7 +483,7 @@ async function main() {
     assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
     await capture('pte-seguridad-procedimiento-movil.png');
     for (const document of washer.documents) {
-      if (document.code !== 'GYE-ENV-LOT-209') {
+      if (!['GYE-ENV-LOT-209', 'GYE-ENV-SOP-217'].includes(document.code)) {
         await go('#manual/' + document.code, '[data-review-security="' + document.code + '"]');
         await evaluate('document.querySelector("[data-review-security]").requestSubmit()');
         await waitFor(() => evaluate('!!document.querySelector(".procedure-panel") && !document.querySelector("#course-safety")'), 'confirmación de Seguridad por módulo');
@@ -479,8 +493,31 @@ async function main() {
         const selector = '[data-study="' + chapter.id + '"]';
         await go('#capitulo/' + document.code + '/' + (index + 1), selector);
         assert(await evaluate('!Array.from(document.links).some(link => link.href.includes("/capacitacion/documentos/"))'));
+        if (chapter.reference && chapter.picture) {
+          await evaluate('document.querySelector(".training-figure img").scrollIntoView()');
+          await waitFor(() => evaluate('document.querySelector(".training-figure img")?.naturalWidth > 0'), 'foto de la cartilla LOTOTO');
+        } else if (chapter.reference) {
+          assert(await evaluate('!document.querySelector(".training-figure")'));
+        }
+        if (chapter.reference) {
+          const activeStep = '[data-scenario-step]:not([hidden])';
+          await evaluate(`document.querySelector('${activeStep} [data-scenario-choice="incorrect"]').click()`);
+          assert(await evaluate(`document.querySelector('${activeStep} [role="status"]').textContent.startsWith("Vuelve a intentarlo.")`));
+          assert(await evaluate(`document.querySelector('${activeStep} [data-scenario-next]').disabled`));
+          for (let i = 0; i < chapter.activity.scenarios.length; i++) {
+            await evaluate(`document.querySelector('${activeStep} [data-scenario-choice="correct"]').click()`);
+            assert(await evaluate(`document.querySelector('${activeStep} [role="status"]').textContent.startsWith("Correcto.")`));
+            await evaluate(`document.querySelector('${activeStep} [data-scenario-next]').click()`);
+          }
+          assert(await evaluate(`document.querySelector('${activeStep} h4').textContent === 'Práctica completada'`));
+          assert(await evaluate('document.querySelector("[data-scenario-progress]").textContent === "2 de 2 resueltos"'));
+        }
         await evaluate('document.querySelector(' + JSON.stringify(selector) + ').requestSubmit()');
         await waitFor(() => evaluate('!document.querySelector(' + JSON.stringify(selector) + ')'), 'avance de capítulo ' + chapter.id);
+        if (chapter.id === 28) {
+          await evaluate('document.querySelector("[data-continue-study]").requestSubmit()');
+          await waitFor(() => evaluate('!!document.querySelector("[data-study=\'7\']")'), 'continuar de Seguridad al primer capítulo del procedimiento');
+        }
       }
     }
     await waitFor(() => evaluate('document.querySelector(".procedure-completion h1")?.textContent === "Procedimiento finalizado"'), 'finalización del último procedimiento');
@@ -492,7 +529,8 @@ async function main() {
     await waitFor(() => evaluate('!!document.querySelector("#start-exam")'), 'ir a evaluación desde la finalización');
     await evaluate('document.querySelector("#start-exam").click()');
     await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 8'), 'evaluación de Lavadora');
-    assert.equal(await evaluate('[...document.querySelectorAll(".training-question-category")].filter(node => node.textContent === "Seguridad").length'), 5);
+    assert.equal(await evaluate('[...document.querySelectorAll(".training-question-category")].filter(node => node.textContent === "Seguridad").length'), 4);
+    assert.equal(await evaluate('[...document.querySelectorAll(".training-question-category")].filter(node => node.textContent !== "Seguridad").length'), 4);
     const washerBank = questionsForCourse(washer);
     const expectedAnswers = washerBank.map(question => [question.code, question.prompt, question.options[0]]);
     await evaluate(`(() => {

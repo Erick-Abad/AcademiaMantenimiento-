@@ -27,7 +27,7 @@ const chapters = [
     ],
     practice: ['Encuentras una grieta en el accesorio seleccionado. ¿Qué corresponde?',
       'Apartarlo y seleccionar un accesorio compatible y en buen estado', 'Usarlo a menor velocidad', 'Probarlo primero en una pieza de descarte'],
-    feedback: 'El procedimiento exige revisar el estado del accesorio y sustituir los que estén gastados o agrietados.',
+    feedback: 'Inspecciona el accesorio antes del montaje y sustituye los que estén gastados o agrietados.',
     exam: ['¿Qué componente sostiene la herramienta de corte?',
       'El eje portaherramienta', 'La mesa de trabajo', 'La base del equipo', 'La guarda contra proyecciones']
   },
@@ -49,13 +49,13 @@ const chapters = [
     code: operation, page: 7, figure: 'Ubicación del mando de paro en la fresadora ilustrada',
     title: 'Atrapamiento, paro y retiro de la pieza',
     points: [
-      'Durante el fresado, mantén las manos alejadas de los elementos en movimiento. El procedimiento indica operar sin guantes.',
+      'Durante el fresado, opera sin guantes y mantén las manos alejadas de los elementos en movimiento para reducir el riesgo de atrapamiento.',
       'Identifica el mando de paro antes de comenzar. Si aparece una condición insegura, detén el equipo y reporta el hallazgo.',
       'Antes de retirar la pieza mecanizada, espera la detención y aplica el bloqueo previsto para esta tarea.'
     ],
     practice: ['El corte terminó, pero la herramienta sigue girando. ¿Cómo procedes?',
       'Esperas la detención y verificas el bloqueo antes de retirar la pieza', 'Retiras la pieza si el giro es lento', 'Sujetas la pieza para evitar que se mueva mientras gira'],
-    feedback: 'El documento indica detener y bloquear el equipo antes de retirar la pieza.',
+    feedback: 'Espera la detención completa del equipo y aplica el bloqueo previsto antes de retirar la pieza.',
     exam: ['¿Qué control exige el procedimiento antes de retirar la pieza mecanizada?',
       'El bloqueo del equipo', 'Cambiar a la velocidad más baja', 'Abrir la guarda durante el giro', 'Tomar la pieza con guantes junto al accesorio giratorio']
   },
@@ -97,7 +97,7 @@ const chapters = [
     ],
     practice: ['La mesa ya está limpia, pero el bloqueo final está pendiente. ¿Qué corresponde?',
       'Completar el bloqueo conforme al procedimiento antes de cerrar la tarea', 'Dejar la máquina disponible para que el turno siguiente la bloquee', 'Marcar la tarea como finalizada sin verificar el estado del equipo'],
-    feedback: 'La guía incluye reinstalar el bloqueo de seguridad como parte del cierre.',
+    feedback: 'Como parte del cierre, reinstala el bloqueo de seguridad en su ubicación.',
     exam: ['¿Qué comprobación completa el cierre además de dejar el equipo limpio?',
       'Que el bloqueo de seguridad quedó reinstalado según el procedimiento', 'Que la última pieza quedó en la prensa',
       'Que la guarda quedó abierta', 'Que el panel sigue habilitado para el siguiente turno']

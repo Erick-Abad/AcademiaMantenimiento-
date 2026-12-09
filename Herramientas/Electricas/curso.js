@@ -82,7 +82,7 @@ const chapters = [
     ],
     practice: ['Quieres cambiar a retroceso mientras el portabrocas aún gira. ¿Qué haces?',
       'Sueltas el gatillo y esperas a que se detenga por completo', 'Cambias a retroceso mientras mantienes el gatillo', 'Sujetas el portabrocas para frenarlo'],
-    feedback: 'El SWI indica que el conmutador de inversión se usa con la herramienta detenida.',
+    feedback: 'Detén por completo la herramienta antes de accionar el conmutador de inversión.',
     exam: ['¿Qué condición se verifica antes de ajustar el taladro portátil?',
       'Que esté apagado y con la batería retirada', 'Que la batería esté completamente cargada', 'Que el selector esté en velocidad alta', 'Que el gatillo esté activo']
   },
@@ -96,7 +96,7 @@ const chapters = [
     ],
     practice: ['Hay plástico y electrónica próximos a la zona prevista de soldadura. ¿Qué corresponde?',
       'Evaluar la afectación y acordar los controles antes de soldar', 'Soldar primero para observar si hay daño', 'Continuar porque la pieza base es metálica'],
-    feedback: 'El SWI pide revisar la afectación térmica y la ubicación de equipos cercanos antes de ejecutar la tarea.',
+    feedback: 'Ubica equipos y personas cerca del arco y controla su exposición al calor y las proyecciones antes de soldar.',
     exam: ['¿Qué autorización de apoyo se asocia a la soldadura?',
       'El certificado de trabajo en caliente según la tarea', 'El registro de cambio de formato', 'El control de inventario de brocas', 'La etiqueta de limpieza de la pieza']
   },

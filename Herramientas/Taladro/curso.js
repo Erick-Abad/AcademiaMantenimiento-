@@ -23,7 +23,7 @@ const chapters = [
     ],
     practice: ['Tu compañero conoce el taladro, pero no tiene el entrenamiento vigente. ¿Qué corresponde?',
       'Confirmar su capacitación y autorización antes de que lo use', 'Dejarlo taladrar con tal de que use gafas', 'Permitirle usarlo si la tarea es breve'],
-    feedback: 'El procedimiento pide comprobar el entrenamiento y la autorización antes de manipular el equipo.',
+    feedback: 'Comprueba que tienes el entrenamiento y la autorización para usar el equipo.',
     exam: ['¿Qué condición debes verificar además de llevar el EPP requerido?',
       'Que tu capacitación y autorización están vigentes', 'Que otra persona usó el mismo taladro ese día',
       'Que el trabajo se hará con batería', 'Que ya tienes seleccionada la velocidad alta']
@@ -83,7 +83,7 @@ const chapters = [
     ],
     practice: ['Vas a cambiar una punta y la batería sigue instalada. ¿Qué haces primero?',
       'Apagas el equipo y retiras la batería', 'Sujetas el portabrocas y pulsas brevemente el gatillo', 'Aumentas la velocidad para aflojar la punta'],
-    feedback: 'El procedimiento indica retirar la batería para prevenir un arranque accidental durante el cambio de accesorios.',
+    feedback: 'Retira la batería antes de cambiar accesorios para prevenir un arranque accidental.',
     exam: ['¿Qué cargador debes usar con una batería recargable?',
       'El cargador especificado para esa batería', 'Cualquiera que acepte el conector',
       'El de mayor velocidad de carga disponible', 'El de otra herramienta aunque no sea compatible']

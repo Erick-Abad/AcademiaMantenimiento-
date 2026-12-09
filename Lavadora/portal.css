@@ -47,6 +47,16 @@ a.study-card:hover { background: #e0f0ea; border-color: #34766c; text-decoration
 .study-card small { color: #3d5b5f; font-weight: 500; }
 .study-arrow { position: absolute; right: .9rem; top: 50%; transform: translateY(-50%); }
 .study-card-locked { border-color: var(--border); background: #fafbfa; color: #405660; }
+.scenario-practice { margin-top: 1.4rem; padding: clamp(.8rem, 3vw, 1.45rem); border: 1px solid var(--border); border-radius: .9rem; background: #f4f9f6; }
+.scenario-heading { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: baseline; justify-content: space-between; padding-bottom: .65rem; border-bottom: 1px solid var(--border); }
+.scenario-heading h3 { margin: 0; }
+.scenario-heading span { color: #19584f; font-weight: 700; }
+.scenario-practice h4 { margin: 1rem 0 .45rem; }
+.scenario-practice [data-scenario-choice] { text-align: left; }
+.scenario-practice [data-scenario-choice][aria-pressed=true] { outline: 2px solid #468a7e; outline-offset: 1px; }
+.scenario-feedback:not(:empty) { padding: .75rem; border-radius: .5rem; background: #fff3dc; color: #694618; }
+.scenario-feedback.scenario-correct { background: #e0f2e9; color: #175342; }
+.scenario-practice [data-scenario-next][disabled] { opacity: .55; cursor: not-allowed; }
 .training-question-category { color: #0b6458; font-size: .85rem; font-weight: 700; }
 .chapter-nav:empty { display: none; }
 .procedure-completion .btn { min-height: 44px; }

@@ -135,20 +135,40 @@ function enterPage() {
 
 function lessonBody(lesson) {
   const { activity, picture } = lesson;
-  const answers = activity.options.map((option, index) => ({ option, correct: index === 0 }));
-  const first = lesson.id % answers.length;
-  const ordered = answers.slice(first).concat(answers.slice(0, first));
   const figure = picture ? '<figure><button type="button" class="training-figure" data-figure="' + safe(picture.href) +
     '" data-description="' + safe(picture.description) + '"><img loading="lazy" src="' + safe(picture.href) +
     '" alt="' + safe(picture.description) + '"><span>Ampliar figura</span></button><figcaption>' +
-    safe(picture.description) + ' · ' + safe(picture.code) + ', p. ' + picture.page + '</figcaption></figure>' : '';
-  return '<div' + (figure ? ' class="training-lesson"' : '') + '><div><h4>' + safe(activity.objective) + '</h4><ul>' +
-    activity.points.map(point => '<li>' + safe(point) + '</li>').join('') + '</ul></div>' + figure + '</div>' +
-    '<fieldset class="training-practice" data-practice data-explanation="' + safe(activity.feedback) +
+    safe(picture.description) + (picture.page ? ' · ' + safe(picture.code) + ', p. ' + picture.page : '') + '</figcaption></figure>' : '';
+  const overview = '<div' + (figure ? ' class="training-lesson"' : '') + '><div><h4>' + safe(activity.objective) + '</h4><ul>' +
+    activity.points.map(point => '<li>' + safe(point) + '</li>').join('') + '</ul></div>' + figure + '</div>';
+  if (activity.scenarios?.length) return overview + scenarioPractice(activity.scenarios);
+  if (!activity.prompt) return overview;
+  const answers = activity.options.map((option, index) => ({ option, correct: index === 0 }));
+  const first = lesson.id % answers.length;
+  const ordered = answers.slice(first).concat(answers.slice(0, first));
+  return overview + '<fieldset class="training-practice" data-practice data-explanation="' + safe(activity.feedback) +
     '"><legend>Reto de práctica</legend><p>' + safe(activity.prompt) + '</p><div class="practice-options">' +
     ordered.map(({ option, correct }) => '<button type="button" data-practice-choice="' + (correct ? 'correct' : 'incorrect') +
       '" aria-pressed="false">' + safe(option) + '</button>').join('') +
     '</div><p class="feedback practice-feedback" role="status"></p></fieldset>';
+}
+
+function scenarioPractice(scenarios) {
+  return '<section class="scenario-practice" data-scenarios><div class="scenario-heading"><h3>Práctica guiada</h3>' +
+    '<span data-scenario-progress aria-live="polite">0 de ' + scenarios.length + ' resueltos</span></div>' +
+    scenarios.map(({ title, prompt, correct, choices }, index) =>
+      '<section data-scenario-step="' + index + '"' + (index ? ' hidden' : '') + '>' +
+      '<h4 tabindex="-1">' + (index + 1) + ' de ' + scenarios.length + ' · ' + safe(title) + '</h4>' +
+      '<p>' + safe(prompt) + '</p><div class="practice-options">' +
+      choices.map(([option, feedback], position) => '<button type="button" data-scenario-choice="' + (position === correct ? 'correct' : 'incorrect') +
+        '" data-scenario-feedback="' + safe(feedback) + '" aria-pressed="false">' + safe(option) + '</button>').join('') +
+      '</div><p class="scenario-feedback" role="status"></p><div class="study-actions">' +
+      (index ? '<button type="button" data-scenario-nav="' + (index - 1) + '">Caso anterior</button>' : '') +
+      '<button class="primary" type="button" data-scenario-next data-scenario-nav="' + (index + 1) + '" disabled>' +
+      (index + 1 === scenarios.length ? 'Ver resumen' : 'Siguiente caso') + '</button></div></section>'
+    ).join('') + '<section data-scenario-step="' + scenarios.length + '" hidden><h4 tabindex="-1">Práctica completada</h4>' +
+    '<p>Puedes repasar las decisiones o confirmar la revisión de esta clase.</p>' +
+    '<button type="button" data-scenario-nav="0">Repasar los casos</button></section></section>';
 }
 
 function evaluationProgress(course) {
@@ -168,7 +188,8 @@ function evaluationPanel(course, example = false) {
     '<p>' + completedCount + ' de ' + course.lessons.length + ' capítulos estudiados. Puntaje mínimo de ' +
     course.passingScore + '/100.</p>' +
     '<p class="' + (assessment?.bankComplete ? '' : 'training-warning') + '">' + bankStatus +
-    (assessment?.ready ? ' Se presentarán 8 preguntas al azar, con 5 de Seguridad y 3 de Procedimiento.' : '') + '</p>' +
+    (assessment?.ready ? ' Se presentarán 8 preguntas al azar, con ' + assessment.examSafetyCount +
+      ' de Seguridad y ' + (8 - assessment.examSafetyCount) + ' del resto del curso.' : '') + '</p>' +
     (example || !course.assigned ? '<p>La evaluación solo está disponible si este curso está asignado a tu código.</p>' :
       !assessment?.ready ? '<p>El curso requiere un banco de 30 preguntas para habilitar la evaluación.</p>' :
       remaining === 0 && pendingModules.length ? '<p>Confirma Seguridad en los procedimientos pendientes.</p><ul>' +
@@ -196,11 +217,27 @@ function requiredSafety(code) {
   return [...(safety?.first || []), ...(safety?.modules[code] || [])];
 }
 
+function continueAfterSafety(origin, completed) {
+  const isProcedure = lesson => !requiredSafety(lesson.code).includes(lesson.id);
+  const eligible = lesson => isProcedure(lesson) && (!completed.includes(lesson.id) || lesson.pending);
+  const target = origin.chapters.find(eligible) || studyCourse.lessons.find(eligible) ||
+    origin.chapters.find(isProcedure);
+  if (!target) return libraryView.btn('Ir a la evaluación', '#evaluacion/' + encodeURIComponent(studyCourse.courseId), 'primary');
+  if (target.pending?.length) {
+    return libraryView.btn('Continuar con Seguridad del procedimiento →', manualSafetyHref(target.code), 'primary');
+  }
+  if (target.moduleReview) {
+    return '<form data-review-security="' + safe(target.code) + '" data-continue-study="' + target.id + '">' +
+      '<button class="primary">Continuar al procedimiento →</button><p class="feedback training-error" role="status"></p></form>';
+  }
+  return libraryView.btn('Continuar al procedimiento →', lessonHref(target), 'primary');
+}
+
 function chapterCards(lessons, completed, origin, next) {
   return '<ul class="study-grid">' + lessons.map(lesson => {
     const status = completed?.includes(lesson.id) ? (origin ? 'Revisado' : 'Estudiado') : '';
     const source = studyCourse.documents.find(document => document.code === lesson.code);
-    const label = status || (origin ? (source.origin || lesson.code) : 'Página ' + lesson.page);
+    const label = status || lesson.reference || (origin ? (source.origin || lesson.code) : 'Página ' + lesson.page);
     const card = '<span>' + safe(lesson.title) + '</span><small>' +
       safe(lesson.pending ? 'Primero revisa la seguridad inicial' : label) + '</small>';
     return '<li>' + (lesson.pending ? '<div class="study-card study-card-locked">' + card + '</div>' :
@@ -267,7 +304,8 @@ function chapterPage(manual, index, completed, origin) {
   show('<div class="study-page-nav">' + back + '</div><section class="panel study-content"><div class="row"><span class="eyebrow">' +
     (isSafety ? 'SEGURIDAD' : 'PROCEDIMIENTO') + '</span>' + (read ? '<strong>' + (isSafety ? 'Revisado' : 'Estudiado') + '</strong>' : '') +
     '</div><h1>' + safe(chapter.title) + '</h1>' +
-    (source.origin ? '<p class="study-source">Fuente · ' + safe(source.origin) + ' · ' + safe(source.code) + '</p>' : '') +
+    (chapter.reference || source.origin ? '<p class="study-source">Fuente · ' + safe(source.code) + ' · ' +
+      safe(chapter.reference || source.origin) + '</p>' : '') +
     lessonBody(chapter) +
     '</section>' +
     '<div class="study-actions chapter-nav">' +
@@ -277,7 +315,7 @@ function chapterPage(manual, index, completed, origin) {
       '</button><p class="feedback training-error" role="status"></p></form>' :
       lastProcedure ? libraryView.btn('Finalizar procedimiento', '#finalizar/' + encodeURIComponent(manual.code), 'primary') :
       next ? libraryView.btn(isSafety ? 'Siguiente revisión →' : 'Siguiente capítulo →', lessonHref(next, isSafety ? origin.code : undefined), 'primary') :
-      canContinue ?
+      isSafety && completed ? continueAfterSafety(origin, completed) : canContinue ?
         libraryView.btn('Continuar al procedimiento →', libraryView.manualLink(origin.code), 'primary') : '') + '</div>');
 }
 
@@ -326,8 +364,9 @@ function renderStudy() {
     return show('<section class="panel"><h1>Matriz de trazabilidad</h1><p><a href="' + courseLink + '">' +
       (completed ? 'Volver a mi curso' : 'Volver a la biblioteca') + '</a></p>' +
       table(['Código', 'Página de la fuente', 'Capítulo', 'Figura'], list.flatMap(entry => entry.chapters.map((item, position) =>
-        '<tr><td>' + safe(entry.code) + '</td><td>' + item.page + '</td><td><a href="' + chapterLink(entry.code, position + 1) + '">' +
-        safe(item.title) + '</a></td><td>' + (item.picture ? safe(item.picture.code) + ', p. ' + item.picture.page : '—') + '</td></tr>'))) + '</section>');
+        '<tr><td>' + safe(entry.code) + '</td><td>' + safe(item.reference || item.page) + '</td><td><a href="' + chapterLink(entry.code, position + 1) + '">' +
+        safe(item.title) + '</a></td><td>' + (item.picture?.page ? safe(item.picture.code) + ', p. ' + item.picture.page :
+          safe(item.picture?.description || '—')) + '</td></tr>'))) + '</section>');
   }
   const procedures = modules.filter(item => !item.embeddedSafety);
   const visibleModules = procedures.length ? procedures : modules;
@@ -401,7 +440,7 @@ function evaluationOutcome(attempt, heading) {
   return '<' + heading + '>' + (attempt.passed ? 'Aprobado' : 'No aprobado') + '</' + heading + '><p class="score">' + attempt.score + '<small>/100</small></p>' +
     '<p>' + attempt.correct + ' de ' + attempt.answers.length + ' respuestas correctas.</p>' +
     (wrong.length ? '<p><strong>Temas para reforzar</strong></p><ul class="training-docs">' + wrong.map(answer => '<li><strong>' + safe(answer.title) +
-      '</strong> · ' + safe(answer.expected) + ' · ' + safe(answer.code) + ', p. ' + answer.page +
+      '</strong> · ' + safe(answer.expected) + ' · ' + safe(answer.code) + ' · ' + safe(answer.reference || ('p. ' + answer.page)) +
       '</li>').join('') + '</ul>' : '');
 }
 
@@ -619,7 +658,8 @@ function questionBankDetails(course) {
   return '<details class="training-item evaluation-bank"><summary>Ver banco de preguntas (' +
     course.questionBank.length + ')</summary><ol>' + course.questionBank.map(question =>
       '<li><strong>' + (question.safety ? 'Seguridad' : 'Procedimiento') + '</strong> · ' + safe(question.prompt) +
-      '<br><small>Respuesta correcta · ' + safe(question.answer) + ' · ' + safe(question.code) + ', p. ' + question.page + '</small></li>'
+      '<br><small>Respuesta correcta · ' + safe(question.answer) + ' · ' + safe(question.code) + ' · ' +
+      safe(question.reference || ('p. ' + question.page)) + '</small></li>'
     ).join('') + '</ol></details>';
 }
 
@@ -628,7 +668,8 @@ function coursePreview(course) {
     '<p>' + safe(course.sourceContext || 'Los PDF identifican equipos de ' + course.sourceLine + '.') + '</p>' +
     '<details class="training-item"><summary>Competencias y contenido de estudio</summary><ol>' +
     course.lessons.map(lesson => '<li><strong>' + safe(lesson.title) + '</strong><p>' + safe(lesson.study) + '</p>' +
-      '<a href="' + sourceLink(lesson.code, lesson.page, course.id) + '" target="_blank" rel="noopener">' + safe(lesson.code) + ' · página ' + lesson.page + '</a></li>').join('') +
+      (lesson.reference ? '<small>' + safe(lesson.reference) + '</small>' :
+        '<a href="' + sourceLink(lesson.code, lesson.page, course.id) + '" target="_blank" rel="noopener">' + safe(lesson.code) + ' · página ' + lesson.page + '</a>') + '</li>').join('') +
     '</ol></details><details class="training-item"><summary>Documentos de referencia</summary><ul>' +
     course.documents.map(document => '<li><a href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">' +
       safe(document.filename) + '</a> · ' + document.pages + ' páginas</li>').join('') +
@@ -958,7 +999,10 @@ app.addEventListener('submit', async event => {
     }
     if (form.dataset.reviewSecurity) {
       const course = await request('review-security', { code: form.dataset.reviewSecurity, course: studyCourse.courseId });
-      history.replaceState(null, '', libraryView.manualLink(form.dataset.reviewSecurity));
+      const chapters = course.lessons.filter(lesson => lesson.code === form.dataset.reviewSecurity);
+      const next = chapters.findIndex(lesson => lesson.id === Number(form.dataset.continueStudy) && !lesson.pending);
+      history.replaceState(null, '', next < 0 ? libraryView.manualLink(form.dataset.reviewSecurity) :
+        chapterLink(form.dataset.reviewSecurity, next + 1));
       renderCourse(course);
     }
     if (form.id === 'exam') {
@@ -1024,6 +1068,34 @@ app.addEventListener('click', async event => {
   if (teaching) return openTeaching(teaching);
   if (event.target.closest('[data-close-teaching]')) {
     document.getElementById('teaching-dialog').close();
+    return;
+  }
+  const scenarioChoice = event.target.closest('[data-scenario-choice]');
+  if (scenarioChoice) {
+    const step = scenarioChoice.closest('[data-scenario-step]');
+    const group = step.closest('[data-scenarios]');
+    for (const button of step.querySelectorAll('[data-scenario-choice]')) {
+      button.setAttribute('aria-pressed', String(button === scenarioChoice));
+    }
+    const correct = scenarioChoice.dataset.scenarioChoice === 'correct';
+    const status = step.querySelector('[role="status"]');
+    status.textContent = (correct ? 'Correcto. ' : 'Vuelve a intentarlo. ') + scenarioChoice.dataset.scenarioFeedback;
+    status.classList.toggle('scenario-correct', correct);
+    if (correct) {
+      step.dataset.scenarioSolved = '';
+      step.querySelector('[data-scenario-next]').disabled = false;
+      group.querySelector('[data-scenario-progress]').textContent = group.querySelectorAll('[data-scenario-solved]').length +
+        ' de ' + group.querySelectorAll('[data-scenario-next]').length + ' resueltos';
+    }
+    return;
+  }
+  const scenarioNav = event.target.closest('[data-scenario-nav]');
+  if (scenarioNav) {
+    const group = scenarioNav.closest('[data-scenarios]');
+    for (const step of group.querySelectorAll('[data-scenario-step]')) {
+      step.hidden = step.dataset.scenarioStep !== scenarioNav.dataset.scenarioNav;
+    }
+    group.querySelector('[data-scenario-step]:not([hidden]) h4').focus();
     return;
   }
   const practice = event.target.closest('[data-practice-choice]');

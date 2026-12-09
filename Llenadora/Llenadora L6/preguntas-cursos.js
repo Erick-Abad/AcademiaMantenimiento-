@@ -17,6 +17,9 @@ module.exports = {
     [8, '¿Qué se evalúa con el líder mecánico en toda la superficie del extractor?', 'Varillas rotas o agujeros', 'Estriados de los cardanes', 'Holgura del embrague neumático']
   ],
   'pasteurizadora-l1': [
+    [8, '¿A quién informas al preparar una intervención en la pasteurizadora?', 'Al responsable, al personal involucrado y a quienes puedan transitar por el área', 'Solo al turno siguiente', 'Solo a quien emitió la orden'],
+    [9, 'Tras aislar las fuentes, sospechas que quedó energía almacenada. ¿Qué haces?', 'Mantienes el trabajo detenido y coordinas el control y la comprobación con el responsable autorizado', 'Empiezas porque la máquina ya está parada', 'Solo verificas que el tablero esté apagado'],
+    [10, 'Falta reinstalar una protección y la intervención ya terminó. ¿Qué haces antes de la restitución?', 'Coordinas su reinstalación y verificas el estado del equipo y del área', 'Devuelves el equipo a servicio y dejas la protección para el siguiente turno', 'Das por cerrado el trabajo porque no queda personal dentro'],
     [1, '¿Qué certificado de apoyo corresponde al ingreso de inspección?', 'El de espacio confinado', 'El de manejo de refrigerantes', 'El de maniobras de izaje'],
     [1, '¿Qué procedimiento debe conocer el equipo antes del ingreso?', 'El procedimiento de rescate', 'El procedimiento para cambiar el formato de botella', 'El procedimiento de despacho'],
     [2, '¿Qué condición debe cumplir el detector antes de medir la atmósfera?', 'Estar calibrado y en buen estado', 'Haber sido utilizado durante el turno anterior', 'Estar configurado para medir solo oxígeno'],
@@ -30,7 +33,7 @@ module.exports = {
     [5, '¿Qué elemento acompaña el bloque de horquilla en la inspección?', 'Su contratuerca de seguridad', 'El pasador de unión de la banda', 'La tapa del filtro'],
     [6, '¿En qué parte de las guías plásticas puede quedar vidrio incrustado?', 'En las curvas', 'En la tapa del intercambiador', 'En las bases de los cilindros'],
     [6, '¿Qué verificación complementa la revisión de los cauchos de las compuertas?', 'Comprobar si hay fugas con los tanques cerrados', 'Medir una sola vez la tensión de la banda', 'Revisar la rejilla del pasillo'],
-    [7, '¿Dónde está el filtro descrito en el sistema de calentamiento?', 'En el ingreso de agua al intercambiador', 'En el retorno de la banda de sólidos', 'En la manguera de un cilindro'],
+    [7, '¿Dónde buscas el filtro cuando inspeccionas el sistema de calentamiento?', 'En el ingreso de agua al intercambiador', 'En el retorno de la banda de sólidos', 'En la manguera de un cilindro'],
     [7, '¿Dónde se busca vidrio además de revisar la malla del filtro?', 'En los codos', 'En el vástago de los cilindros', 'En la platina de carga'],
     [7, 'Tras intervenir el filtro, ¿qué se verifica en la tapa?', 'La reinstalación y el ajuste de sus tornillos', 'El color del metal', 'La revisión del cilindro hidráulico']
   ],

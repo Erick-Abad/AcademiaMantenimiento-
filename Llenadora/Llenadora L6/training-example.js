@@ -5,7 +5,7 @@ function trainingExample(courses, { summary, courseView, courseSafety, questions
 
   function attempt(id, questions, correctCount, passingScore, daysAgo) {
     const answers = questions.map((question, index) => ({
-      id: question.id, title: question.title, prompt: question.prompt, code: question.code, page: question.page,
+      id: question.id, title: question.title, prompt: question.prompt, code: question.code, page: question.page, reference: question.reference,
       correct: index < correctCount, selected: question.options[index < correctCount ? 0 : 1], expected: question.options[0]
     }));
     const score = Math.round(correctCount * 100 / answers.length);

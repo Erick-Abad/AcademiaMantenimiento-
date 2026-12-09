@@ -1,3 +1,5 @@
+const safety = require('./sam-lototo');
+
 const source = {
   code: 'GYE-ENV-SWI-1014',
   title: 'Inspección integral de la lavadora de botellas',
@@ -17,7 +19,7 @@ const chapters = [
     objective: 'Reconoce lo que debe verificarse antes de intervenir la lavadora.',
     points: [
       'Comprueba la disponibilidad de los EPP requeridos y verifica el bloqueo LOTOTO con la cartilla de la lavadora.',
-      'El SWI incluye herramientas de preparación como el candado de bloqueo, la linterna y el flexómetro.',
+      'Prepara el candado para el bloqueo, la linterna para la inspección visual y el flexómetro para las mediciones.',
       'Comunica las condiciones inseguras. Acuerda los hallazgos urgentes con el supervisor y clasifica los residuos según el procedimiento.'
     ],
     practice: ['Se detecta un daño marcado como urgente. ¿Cómo se gestiona?',
@@ -37,7 +39,7 @@ const chapters = [
     ],
     practice: ['En la mesa de carga se observan dientes afilados en un piñón. ¿Qué corresponde?',
       'Registrar el hallazgo y comunicarlo al líder de la zona', 'Registrar la anomalía como una fisura de tanque', 'Dar por conforme el piñón si la guía se ve bien'],
-    feedback: 'El SWI indica comunicar al líder los dientes afilados detectados en los piñones de cadena Table Top.',
+    feedback: 'Registra los dientes afilados del piñón de la cadena Table Top y comunícalos al líder de la zona.',
     exam: ['¿Qué medición corresponde al control de estiramiento de las cadenas Table Top?',
       'La distancia entre diez eslabones', 'El diámetro del amortiguador', 'La holgura de un tanque de inmersión', 'El espesor del caucho de una ducha']
   },
@@ -82,7 +84,7 @@ const chapters = [
     ],
     practice: ['La medición de holgura resulta anormal. ¿Qué corresponde?',
       'Registrar la medida por tanque y reportar la anormalidad', 'Usar la medida de otro tanque', 'Registrar el evento en la tabla de extractores'],
-    feedback: 'El procedimiento pide validar la medida por tanque y reportar las anormalidades.',
+    feedback: 'Valida la medida en cada tanque y ubica en tu reporte cualquier valor anormal.',
     exam: ['¿Qué hallazgo se busca al revisar las paredes de los tanques?',
       'Desgaste marcado o comunicación entre tanques', 'Desgaste de un rodillo seguidor de leva', 'Dientes afilados de un piñón de carga', 'Rotura de una varilla de la malla de etiquetas']
   },
@@ -98,7 +100,7 @@ const chapters = [
     practice: ['La rejilla del acople presenta deformación y picaduras. ¿Cómo se clasifica?',
       'Como un hallazgo en la transmisión', 'Como una obstrucción de la ducha de enjuague', 'Como una holgura de cadena viajera del tanque'],
     feedback: 'La rejilla de enlace del acople Falk forma parte de la revisión de transmisiones.',
-    exam: ['¿Dónde busca el SWI daños en crucetas y estriados?',
+    exam: ['¿En qué conjunto debes buscar daños en crucetas y estriados?',
       'En los cardanes', 'En las levas de descarga', 'En las escotillas del extractor', 'En las paredes de los tanques']
   },
   {
@@ -127,7 +129,7 @@ const chapters = [
     ],
     practice: ['Al mirar por una escotilla se encuentra una acumulación de etiquetas. ¿Qué riesgo debe registrarse?',
       'Que la acumulación trabe la malla', 'Que el amortiguador pierda diámetro', 'Que se desajuste una contratuerca de la mesa'],
-    feedback: 'El SWI pide verificar que dentro del extractor no haya acumulaciones que puedan trabar la malla.',
+    feedback: 'Revisa el interior del extractor y registra las acumulaciones que puedan trabar la malla.',
     exam: ['¿Cómo se documenta la revisión del paso de la cadena?',
       'Con al menos dos mediciones registradas por extractor', 'Con una temperatura registrada por tanque',
       'Con una medición del amortiguador por turno', 'Con un recuento de duchas por formato']
@@ -145,11 +147,12 @@ module.exports = [{
   description: 'Seguridad e inspección de los conjuntos de la lavadora de botellas de Línea 1.',
   notice: 'Consulta el procedimiento vigente y la cartilla LOTOTO con el personal autorizado antes de intervenir.',
   passingScore: 70,
-  documents: [source],
-  lessons: chapters.map(({ page, figurePage = page, figure, title, objective, points, practice, feedback, exam }, index) => ({
+  bankVersion: 4,
+  documents: [source, safety.source],
+  lessons: [...chapters.map(({ page, figurePage = page, figure, title, objective, points, practice, feedback, exam }, index) => ({
     id: index + 1, code: source.code, page, title, study: objective,
     activity: { objective, points, prompt: practice[0], options: practice.slice(1), feedback },
     picture: { code: source.code, page: figurePage, description: figure },
     prompt: exam[0], options: exam.slice(1)
-  }))
+  })), ...safety.lessons]
 }];

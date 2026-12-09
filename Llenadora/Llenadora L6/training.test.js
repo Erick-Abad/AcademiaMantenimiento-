@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { courses, questionsForCourse } = require('./training');
+const appliedBanks = require('./preguntas-aplicadas');
 const [course] = require('../../Lavadora/L6/curso');
 const [washerL1] = require('../../Lavadora/L1/curso');
 const [pasteurizer] = require('../../Pasteurizadora/L1/curso');
@@ -16,18 +17,51 @@ test('Cada curso tiene 30 preguntas distintas vinculadas a material de estudio',
     assert(bank.filter(item => item.safety).length >= 10, course.id);
     assert(bank.filter(item => !item.safety).length >= 8, course.id);
     assert.equal(new Set(bank.map(item => item.prompt.toLocaleLowerCase('es').trim())).size, 30, course.id);
+    assert(appliedBanks[course.id]?.length >= 2, course.id);
+    for (const [lessonId, safety, prompt] of appliedBanks[course.id]) {
+      assert(bank.some(question => question.lessonId === lessonId && question.safety === safety && question.prompt === prompt), prompt);
+    }
     for (const question of bank) {
-      assert(course.documents.some(document => document.code === question.code && question.page > 0 && question.page <= document.pages), question.prompt);
+      assert(course.documents.some(document => document.code === question.code &&
+        (question.reference || (question.page > 0 && question.page <= document.pages))), question.prompt);
       assert(question.options.length >= 3 && new Set(question.options).size === question.options.length, question.prompt);
     }
   }
 });
 
+test('Llenadora L6 y L7 enseñan contenido específico en cada capítulo', () => {
+  const lines = courses.filter(course => course.id.startsWith('llenadora-'));
+  assert.deepEqual(lines.map(course => course.lessons.length), [125, 29]);
+  for (const course of lines) {
+    const points = course.lessons.map(lesson => lesson.activity.points.join(' '));
+    assert.equal(new Set(points).size, course.lessons.length, course.id);
+    assert(course.lessons.every(lesson => lesson.activity.points.some(point => point.length >= 60) &&
+      !lesson.activity.prompt?.includes('¿Qué tema se estudia en este capítulo?')), course.id);
+  }
+});
+
 test('Lavadora L6 references all 18 guide rows and all 10 unchanged PDFs', async () => {
-  assert.deepEqual(course.lessons.map(lesson => lesson.id), Array.from({ length: 18 }, (_, i) => i + 6));
+  const original = course.lessons.filter(lesson => !lesson.reference);
+  const workbookLessons = course.lessons.filter(lesson => lesson.reference);
+  assert.deepEqual(original.map(lesson => lesson.id), Array.from({ length: 18 }, (_, i) => i + 6));
+  assert.deepEqual(workbookLessons.map(lesson => lesson.id), [24, 25, 26, 27, 28]);
+  for (const lesson of workbookLessons) {
+    assert.equal(lesson.activity.scenarios.length, 2, lesson.title);
+    for (const scenario of lesson.activity.scenarios) {
+      assert(scenario.choices[scenario.correct]?.[1], scenario.title);
+      assert.equal(new Set(scenario.choices.map(choice => choice[1])).size, scenario.choices.length);
+    }
+    assert(questionsForCourse(course).some(question => question.reference === lesson.reference && question.safety));
+  }
+  const illustratedLessons = workbookLessons.filter(lesson => lesson.picture);
+  assert.deepEqual(illustratedLessons.map(lesson => lesson.id), [25, 26]);
+  assert.equal(new Set(illustratedLessons.map(lesson => lesson.picture.file)).size, illustratedLessons.length);
+  for (const lesson of illustratedLessons) {
+    assert((await fs.stat(path.join(__dirname, '../..', lesson.picture.file))).size > 0);
+  }
   assert.equal(course.documents.length, 10);
   assert.deepEqual(new Set(course.lessons.map(lesson => lesson.code)), new Set(course.documents.map(document => document.code)));
-  for (const lesson of course.lessons) {
+  for (const lesson of original) {
     const source = course.documents.find(document => document.code === lesson.code);
     assert(lesson.page > 0 && lesson.page <= source.pages, lesson.title);
     assert.equal(new Set(lesson.options).size, 4);
@@ -132,7 +166,8 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const assertExamMix = exam => {
     assert.equal(exam.questions.length, 8);
     assert.equal(new Set(exam.questions.map(question => question.prompt)).size, 8);
-    assert.equal(exam.questions.filter(question => question.safety).length, 5);
+    assert.equal(exam.questions.filter(question => question.safety === true).length, 4);
+    assert.equal(exam.questions.filter(question => question.safety === false).length, 4);
   };
   async function completeWithSafety(library, headers, courseId) {
     const courseUrl = endpoint + 'course?' + new URLSearchParams({ curso: courseId });
@@ -180,8 +215,9 @@ test('admin assigns a complete course, learner enters, completes it and submits 
     assertExamMix(await post('exam', { course: courseId }, headers).then(res => res.json()));
   }
   const library = await readLibrary();
-  assert.equal(library.lessons.length, 18);
-  assert(library.lessons.every(lesson => lesson.activity.prompt && lesson.picture && !lesson.prompt && !lesson.options));
+  assert.equal(library.lessons.length, 23);
+  assert(library.lessons.every(lesson => (lesson.activity.prompt || lesson.activity.scenarios?.length) &&
+    (lesson.picture || lesson.reference) && !lesson.prompt && !lesson.options));
   assert.deepEqual(await readLibrary('?ruta=%2Flavadora%2F'), library);
   assert.equal((await fetch(base + '/capacitacion/recursos/6.jpg', { method: 'HEAD', headers: admin })).headers.get('content-type'), 'image/jpeg');
   const session = await fetch(base + '/api/administracion/sesion', { headers: admin }).then(res => res.json());
@@ -197,7 +233,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert(example.assignments.every(item => item.id.startsWith('ejemplo-')));
   assert.equal((await post('admin/ejemplo', { name: 'Ejemplo' }, admin)).status, 405);
   assert.equal((await fetch(endpoint + 'admin', { headers: admin }).then(res => res.json())).assignments.length, 0);
-  assert.equal(preview.teaching[0].lessons.length, 18);
+  assert.equal(preview.teaching[0].lessons.length, 23);
   assert.equal(preview.teaching[0].documents.length, 10);
   assert(preview.teaching[0].lessons.every(lesson => lesson.answer));
   assert.equal(preview.teaching[0].questionBank.length, 30);
@@ -252,11 +288,12 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal((await fetch(base + '/capacitacion/recursos/herramientas-amoladora/1.jpg', { headers: authorized })).status, 403);
   assert.equal((await fetch(base + '/capacitacion/recursos/lavadora-l6/6.jpg', { headers: authorized })).status, 200);
   const enrolled = await login.json();
-  assert.equal(enrolled.lessons.length, 18);
+  assert.equal(enrolled.lessons.length, 23);
   assert.deepEqual(enrolled.lessons[0], library.lessons[0]);
-  assert(enrolled.lessons.slice(1).every(lesson => lesson.pending.includes(6) && !lesson.activity));
+  assert(enrolled.lessons.filter(lesson => lesson.code !== 'GYE-ENV-LOT-209').every(lesson =>
+    enrolled.safety.first.every(id => lesson.pending.includes(id)) && !lesson.activity));
   assert.equal(enrolled.documents.length, 10);
-  assert.deepEqual(enrolled.assessment, { questionCount: 30, bankComplete: true, safetyCount: 10, examSafetyCount: 5, ready: true, assigned: true });
+  assert.deepEqual(enrolled.assessment, { questionCount: 30, bankComplete: true, safetyCount: 10, examSafetyCount: 4, ready: true, assigned: true });
   assert(!JSON.stringify(enrolled).includes(subject.cedula));
   const operator = await post('enter', { code: duplicate.code, cedula: subject.cedula }).then(res => res.json());
   assert.deepEqual(operator.lessons, enrolled.lessons);
@@ -270,6 +307,10 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal((await post('study', { id: 7 }, authorized)).status, 409);
   assert.equal((await post('study', { id: 6 }, authorized)).status, 200);
   assert.equal((await post('study', { id: 7 }, authorized)).status, 409);
+  assert.equal((await post('review-security', { code: 'GYE-ENV-SOP-217' }, authorized)).status, 409);
+  for (const id of [24, 25, 26, 27]) assert.equal((await post('study', { id }, authorized)).status, 200);
+  assert.equal((await post('review-security', { code: 'GYE-ENV-SOP-217' }, authorized)).status, 409);
+  assert.equal((await post('study', { id: 28 }, authorized)).status, 200);
   assert.equal((await post('review-security', { code: 'GYE-ENV-SOP-217' }, authorized)).status, 200);
   assert.equal((await post('exam', {}, authorized)).status, 409);
   assert.equal((await post('exam', { course: 'llenadora-l6' }, authorized)).status, 403);
@@ -313,7 +354,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   await Promise.all(course.lessons.map(async lesson => {
     assert.equal((await post('study', { id: lesson.id }, authorized)).status, 200);
   }));
-  assert.equal((await post('study', { id: 6 }, authorized).then(res => res.json())).completed.length, 18);
+  assert.equal((await post('study', { id: 6 }, authorized).then(res => res.json())).completed.length, 23);
   const exam = await post('exam', {}, authorized).then(res => res.json());
   assert.equal(exam.questions.length, 8);
   assert.equal((await post('exam', {}, authorized).then(res => res.json())).id, exam.id);
@@ -360,13 +401,21 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const resumedLogin = await post('enter', { code: replacement.code, cedula: subject.cedula });
   const resumed = await resumedLogin.json();
   const resumedSession = { Cookie: resumedLogin.headers.get('set-cookie').split(';')[0] };
-  assert.equal(resumed.completed.length, 18);
+  assert.equal(resumed.completed.length, 23);
   assert.equal(resumed.attempts.length, 2);
 
   const pasteurizerLibrary = await readLibrary('?' + new URLSearchParams({ ruta: pasteurizer.libraryPath }));
   assert.equal(pasteurizerLibrary.libraryTitle, 'PTE Pasteurizadora L1');
   assert.equal(pasteurizerLibrary.lessons.length, 10);
-  assert.deepEqual(pasteurizerLibrary.safety.first.slice(0, 3), [8, 9, 10]);
+  assert.deepEqual(pasteurizerLibrary.safety.first, [8, 9, 10, 1, 2, 3]);
+  for (const id of pasteurizerLibrary.safety.first) {
+    const { activity } = pasteurizerLibrary.lessons.find(item => item.id === id);
+    assert.equal(activity.scenarios.length, 2);
+    for (const scenario of activity.scenarios) {
+      assert(scenario.choices[scenario.correct]?.[1], scenario.title);
+      assert.equal(new Set(scenario.choices.map(([, feedback]) => feedback)).size, scenario.choices.length);
+    }
+  }
   assert.equal(pasteurizerLibrary.documents.find(item => item.code === 'BOY-500581').origin, 'Cervecería de Boyacá');
   assert(preview.teaching.find(item => item.id === pasteurizer.id).questionBank.filter(item => item.code === 'BOY-500581' && item.safety).length >= 3);
   assert(!Object.hasOwn(pasteurizerLibrary.documents[0], 'filename'));
@@ -398,11 +447,15 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.equal(new Set(pasteurizerExam.questions.map(item => item.prompt)).size, 8);
   const updated = await fetch(endpoint + 'admin', { headers: admin }).then(res => res.json());
   assert.equal(updated.assignments.find(item => item.id === newAssignment.id).scope, 'Pasteurizadora L1');
-  assert(updated.catalog.some(item => item.id === washerL1.id && item.lessons === 8));
+  assert(updated.catalog.some(item => item.id === washerL1.id && item.lessons === 11));
   const washerL1Library = await readLibrary('?ruta=%2Flavadora%2Fl1%2F');
   assert.equal(washerL1Library.sourceLine, 'Línea 1');
   assert.equal(washerL1Library.documents[0].code, 'GYE-ENV-SWI-1014');
-  assert.equal(washerL1Library.lessons.length, 8);
+  assert.equal(washerL1Library.lessons.length, 11);
+  assert.deepEqual(washerL1Library.safety.first, [9, 10, 11, 1]);
+  assert(washerL1Library.documents.find(item => item.code === 'GYE-ENV-LOT-009').embeddedSafety);
+  assert.deepEqual(washerL1Library.lessons.filter(item => item.code === 'GYE-ENV-LOT-009')
+    .map(item => [item.page, item.activity.scenarios.length]), [[1, 2], [2, 2], [3, 2]]);
   const lineOneAssignment = await post('admin/assign', { ...subject, course: washerL1.id }, admin).then(res => res.json());
   const lineOneLogin = await post('enter', { code: lineOneAssignment.code, cedula: subject.cedula });
   assert.equal(lineOneLogin.status, 200);
@@ -416,6 +469,13 @@ test('admin assigns a complete course, learner enters, completes it and submits 
     lineOneBank.find(answer => answer.code === question.code && answer.prompt === question.prompt).options[0]));
   const lineOneResult = await post('finish', { examId: lineOneExam.id, answers: lineOneAnswers }, lineOneSession).then(res => res.json());
   assert.equal(lineOneResult.passed, true);
+  assert(lineOneBank.filter(item => item.code === 'GYE-ENV-LOT-009' && item.safety).length >= 3);
+  const lottoL1 = base + '/capacitacion/documentos/GYE-ENV-LOT-009.pdf?curso=lavadora-l1';
+  const originalL1Dir = path.join(process.env.PRIVATE_DOCUMENTS_DIR, 'Lavadora', 'L1', 'documentos');
+  await fs.mkdir(originalL1Dir, { recursive: true });
+  await fs.writeFile(path.join(originalL1Dir, 'GYE-ENV-LOT-009.pdf'), 'Original ficticio de SAM y LOTOTO L1');
+  assert.equal((await fetch(lottoL1, { headers: lineOneSession })).status, 401);
+  assert.equal(await fetch(lottoL1, { headers: admin }).then(res => res.text()), 'Original ficticio de SAM y LOTOTO L1');
   assert.equal((await fetch(base + '/capacitacion/documentos/GYE-ENV-SWI-1014.pdf', { headers: lineOneSession })).status, 401);
 
   const toolsGroup = await readLibrary('?ruta=%2Fherramientas%2F');
