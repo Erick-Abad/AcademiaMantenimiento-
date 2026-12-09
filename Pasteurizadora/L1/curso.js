@@ -1,3 +1,4 @@
+const path = require('node:path');
 const lototo = require('./lototo');
 
 const source = {
@@ -12,6 +13,165 @@ const source = {
   lines: [1],
   pages: 11
 };
+
+const overhaul = {
+  code: 'GYE-ENV-SWI-920',
+  title: 'Mantenimiento preventivo - Overhaul fulcros pasteurizador Línea 1',
+  filename: 'MANTENIMIENTO PREVENTIVO - OVERHAUL FULCROS PASTEURIZADOR LÍNEA 1 _ Acadia.pdf',
+  machine: 'Pasteurizador Línea 1',
+  category: 'Mantenimiento',
+  origin: 'Guayaquil',
+  revision: '002',
+  objective: 'Realizar el overhaul de los fulcros del pasteurizador con los controles de seguridad, repuestos y verificaciones requeridos.',
+  lines: [1],
+  pages: 8
+};
+
+const overhaulChapters = [
+  {
+    id: 11, page: 3, title: 'Preparación y tareas de pre-inicio',
+    objective: 'Confirma los repuestos, personas y condiciones necesarias antes de intervenir.',
+    points: [
+      'Verifica que estén disponibles los repuestos relacionados con placas de desgaste, cojinetes, balineras, pasadores y clavijas.',
+      'Coordina con líderes y operadores la entrega del equipo y confirma el alcance de la intervención.',
+      'Si una acción requiere reparación inmediata, informa y acuerda la ejecución con el supervisor antes de continuar.'
+    ],
+    scenarios: [
+      ['Repuestos incompletos', 'Antes de iniciar ves que faltan balineras para completar el cambio. ¿Qué haces?', 2, [
+        ['Continuar con la extracción y solicitar las piezas durante el trabajo', 'No iniciarías el desmontaje si el repuesto necesario no está confirmado.'],
+        ['Usar una balinera de otro equipo aunque tenga otro código', 'El repuesto debe corresponder al suministro y al componente definido.'],
+        ['Confirmar el faltante, detener la preparación y coordinar su disponibilidad', 'La intervención debe contar con los repuestos necesarios antes de desmontar el fulcro.']
+      ]],
+      ['Reparación urgente', 'Durante la revisión aparece una reparación que el SWI califica como inmediata. ¿Cómo la gestionas?', 0, [
+        ['Comunicar y acordar la ejecución con el supervisor aplicando Seguridad', 'Una acción urgente se comunica y se planifica con los controles vigentes.'],
+        ['La ejecuto de inmediato sin cambiar el alcance acordado', 'La urgencia no elimina el permiso, el análisis de riesgo ni el bloqueo aplicable.'],
+        ['La dejo registrada para el siguiente mantenimiento', 'Si la reparación requiere acción inmediata, coordínala antes de continuar.']
+      ]]
+    ],
+    prompt: '¿Qué debes confirmar antes de iniciar el overhaul de los fulcros?',
+    options: ['La disponibilidad de repuestos y la entrega coordinada del equipo', 'Únicamente el horario del turno', 'Solo el inventario general de herramientas', 'Que el equipo siga funcionando durante la intervención']
+  },
+  {
+    id: 12, page: 3, title: 'Bloqueo LOTOTO',
+    objective: 'Aplica el aislamiento y los controles de seguridad del equipo.',
+    points: [
+      'Identifica y bloquea las fuentes de energía según la ficha LOTOTO GYE-ENV-LOT-015.',
+      'Revisa los riesgos relevantes antes de iniciar y elimina acciones o condiciones inseguras.',
+      'Mantén el bloqueo y verifica el cumplimiento de la cartilla correspondiente.'
+    ],
+    scenarios: [
+      ['Inicio sin verificación', 'El equipo está detenido y los candados están colocados, pero todavía falta verificar energía cero. ¿Qué haces?', 1, [
+        ['Iniciar el desmontaje porque no hay movimiento visible', 'La ausencia de movimiento no sustituye la comprobación de ausencia de energía.'],
+        ['Mantener el trabajo detenido hasta que el personal autorizado confirme la verificación', 'El bloqueo se verifica según la cartilla antes de intervenir.'],
+        ['Retirar solo el candado del tablero y comenzar', 'Retirar controles no restablece una condición segura.']
+      ]],
+      ['Fuente no identificada', 'Al preparar el trabajo encuentras una fuente de energía que no está reflejada en la ficha. ¿Qué corresponde?', 0, [
+        ['Detener la preparación y validar el punto con el responsable autorizado', 'Toda fuente que pueda afectar la tarea debe identificarse y controlarse.'],
+        ['Bloquear únicamente los puntos visibles en la máquina', 'Los puntos visibles pueden no representar todas las fuentes aplicables.'],
+        ['Continuar si la viga está suspendida', 'Suspender una carga no elimina las demás energías del equipo.']
+      ]]
+    ],
+    prompt: '¿Qué referencia guía el bloqueo LOTOTO para el pasteurizador de Línea 1?',
+    options: ['GYE-ENV-LOT-015 - Pasteurizador', 'GYE-ENV-SWI-920', 'El registro de repuestos SAP', 'La guía de nivelación láser']
+  },
+  {
+    id: 13, page: 4, title: 'Desmontaje del fulcro',
+    objective: 'Suspende y desmonta el fulcro sin perder el control de la carga.',
+    points: [
+      'Eleva la viga con el cilindro hidráulico hasta separar la placa del rodillo entre 3 y 5 mm.',
+      'Instala el suple apropiado, retira la presión y mantiene suspendido el brazo con una eslinga.',
+      'Extrae el pin, baja el brazo, afloja la base y desmonta el fulcro para retirar suciedad y grasa.'
+    ],
+    picture: { code: overhaul.code, page: 4, description: 'Posiciones de elevación, suple y pin durante el desmontaje del fulcro' },
+    scenarios: [
+      ['Carga sin soporte', 'Elevaste la viga, pero la separación todavía no tiene el suple adecuado instalado. ¿Qué haces?', 2, [
+        ['Retirar la presión del cilindro de inmediato', 'La carga debe quedar sostenida antes de retirar la presión.'],
+        ['Colocar cualquier pieza disponible bajo la viga', 'El suple debe tener la medida apropiada para el soporte indicado.'],
+        ['Mantener la elevación y colocar el suple con la medida adecuada antes de retirar presión', 'Sostén la carga y confirma el soporte antes de cambiar el estado del cilindro.']
+      ]],
+      ['Pin y eslinga', 'Al extraer el pin aparece que el brazo todavía no está suspendido. ¿Cuál es la acción segura?', 1, [
+        ['Extraigo el pin y dejo que el brazo descanse sobre la base', 'El brazo debe quedar controlado mientras se desmonta el pin.'],
+        ['Detengo el trabajo, aseguro el brazo con la eslinga y luego continúo', 'Suspende la carga antes de extraer el pin señalado.'],
+        ['Aflojo los tornillos de la base antes de suspenderlo', 'Primero controla la carga y después desmonta el conjunto.']
+      ]]
+    ],
+    prompt: '¿Qué separación aproximada debe dejarse entre la placa del rodillo y el fulcro al elevar la viga?',
+    options: ['De 3 a 5 mm', 'De 3 a 5 cm', 'De 20 a 30 mm', 'De 20 a 30 cm']
+  },
+  {
+    id: 14, page: 6, title: 'Cambio de rodamientos y montaje',
+    objective: 'Repara, lubrica y monta el fulcro en su ubicación.',
+    points: [
+      'Traslada el fulcro al taller y desmonta los componentes para cambiar las chumaceras.',
+      'Lubrica los soportes y el rodillo hasta comprobar que salga grasa por las obturaciones.',
+      'Instala el fulcro y el brazo de accionamiento con tornillería y pin, y retira el gato y el suple.'
+    ],
+    picture: { code: overhaul.code, page: 6, description: 'Lubricación y montaje del soporte del rodillo ahusado' },
+    scenarios: [
+      ['Lubricación incompleta', 'La grasa entra al soporte, pero no sale a través de la obturación. ¿Qué decide el técnico?', 0, [
+        ['Detenerse y revisar distribución y obturación antes de dar por terminado', 'La salida de grasa confirma que la lubricación alcanzó el punto previsto.'],
+        ['Dar por completa la lubricación porque se inyectó grasa', 'Inyectar grasa no garantiza que haya recorrido y distribuido el lubricante.'],
+        ['Continuar el montaje y comprobar únicamente al primer arranque', 'La comprobación prevista se realiza durante el mantenimiento antes del montaje final.']
+      ]],
+      ['Tornillería incompleta', 'El fulcro ya está en su alojamiento, pero falta apretar una parte de la tornillería. ¿Qué haces?', 2, [
+        ['Instalo el brazo y dejo el tornillo para después', 'La tornillería completa forma parte del montaje seguro.'],
+        ['Retiro el fulcro y lo devuelvo sin completar', 'Primero consulta si la pérdida impide continuar; no retires un montaje incompleto sin coordinar.'],
+        ['Detengo el montaje y completo o gestiono la tornillería correspondiente antes de continuar', 'El fulcro debe quedar instalado con su tornillería completa y controlada.']
+      ]]
+    ],
+    prompt: '¿Qué se verifica después de lubricar los soportes y el rodillo del fulcro?',
+    options: ['Que salga grasa a través de las obturaciones', 'Que desaparezcan todas las holguras', 'Que el fulcro quede sin tornillos', 'Que la eslinga permanezca colocada']
+  },
+  {
+    id: 15, page: 7, title: 'Nivelación de la cama de arrastre',
+    objective: 'Nivelar todos los fulcros y asegurar su posición final.',
+    points: [
+      'Instala el alineador láser y usa el fulcro 1 como referencia inicial.',
+      'Translada la medida al resto de los fulcros y ajusta los tornillos de nivelación.',
+      'Reajusta y asegura todos los tornillos de sujeción sin dejar holguras.'
+    ],
+    picture: { code: overhaul.code, page: 7, description: 'Alineador láser utilizado para nivelar la cama de arrastre' },
+    scenarios: [
+      ['Referencia cambiante', 'Ya ajustaste el fulcro 1, pero otro técnico cambia su medida sin medir primero el resto. ¿Qué haces?', 0, [
+        ['Mantener el fulcro 1 como referencia y comprobar todas las medidas antes de ajustar los demás', 'La referencia inicial se conserva hasta completar la traslación de la medida.'],
+        ['Usar el último fulcro ajustado como nueva referencia', 'Cambiar la referencia puede acumular el error en toda la cama.'],
+        ['Ajustar los tornillos según la sensación visual', 'Usa el alineador y la medida definida por el procedimiento.']
+      ]],
+      ['Holgura final', 'Después de nivelar encuentras un tornillo que todavía deja holgura en su base. ¿Qué corresponde?', 2, [
+        ['Ignorar la holgura si la posición se ve nivelada', 'La posición y la sujeción son verificaciones separadas.'],
+        ['Liberar todos los tornillos para repetir visualmente', 'No pierdas el ajuste ya logrado; resuelve el punto que presenta holgura.'],
+        ['Reajustar y asegurar el tornillo hasta eliminar la holgura', 'Todos los tornillos deben quedar correctamente fijados y sin holguras.']
+      ]]
+    ],
+    prompt: '¿Qué elemento se usa como referencia inicial para nivelar la cama de arrastre?',
+    options: ['El fulcro 1', 'El rodillo ahusado', 'El pin de enlace', 'La chumacera desmontada']
+  },
+  {
+    id: 16, page: 7, title: 'Verificación final y restitución',
+    objective: 'Completa la verificación antes del desbloqueo LOTOTO.',
+    points: [
+      'Ejecuta GYE-ENV-SWI-912 para verificar el estado del emparrillado.',
+      'Confirma que todas las partes y protecciones quedaron restituidas.',
+      'Solo después de la verificación coordinada autoriza el desbloqueo LOTOTO.'
+    ],
+    picture: { code: overhaul.code, page: 7, description: 'Verificación final del emparrillado antes de restituir el equipo' },
+    scenarios: [
+      ['Protección pendiente', 'El trabajo terminó, pero una protección todavía no está reinstalada. ¿Puede iniciarse el desbloqueo?', 1, [
+        ['Sí, porque todos los tornillos están ajustados', 'La protección pendiente es una condición necesaria antes de restituir el equipo.'],
+        ['No; mantener el bloqueo hasta reinstalar y verificar la protección', 'El cierre incluye el equipo, el área y las protecciones.'],
+        ['Sí, si el equipo se arranca a baja velocidad', 'La velocidad baja no sustituye la reinstalación de protecciones.']
+      ]],
+      ['Verificación del emparrillado', 'Antes del desbloqueo falta confirmar el estado del emparrillado. ¿Qué procedimiento se usa?', 0, [
+        ['GYE-ENV-SWI-912', 'GYE-ENV-SWI-912 corresponde a la verificación final del emparrillado.'],
+        ['GYE-ENV-SWI-920', 'Ese SWI describe el overhaul, no la verificación final del emparrillado.'],
+        ['GYE-ENV-LOT-015', 'La ficha LOTOTO controla el bloqueo y no sustituye la verificación del emparrillado.'],
+        ['El registro de repuestos', 'Los repuestos no verifican el estado del emparrillado.']
+      ]]
+    ],
+    prompt: '¿Qué procedimiento se ejecuta antes del desbloqueo LOTOTO para verificar el emparrillado?',
+    options: ['GYE-ENV-SWI-912', 'GYE-ENV-LOT-015', 'GYE-ENV-SWI-920', 'GYE-ENV-SWI-1013']
+  }
+];
 
 const chapters = [
   {
@@ -167,7 +327,7 @@ module.exports = [{
   notice: 'Para intervenir el equipo, verifica el procedimiento vigente, el permiso de trabajo y la cartilla LOTOTO con el personal autorizado.',
   passingScore: 70,
   bankVersion: 5,
-  documents: [source, lototo.source],
+  documents: [source, lototo.source, overhaul],
   lessons: [...chapters.map(({ page, figurePage, figure, title, objective, points, scenarios, practice, feedback, exam }, index) => ({
     id: index + 1, code: source.code, page, title, study: objective,
     activity: { objective, points, ...(scenarios ?
@@ -175,5 +335,17 @@ module.exports = [{
       { prompt: practice[0], options: practice.slice(1), feedback }) },
     picture: { code: source.code, page: figurePage, description: figure },
     prompt: exam[0], options: exam.slice(1)
-  })), ...lototo.lessons]
+  })), ...lototo.lessons, ...overhaulChapters.map(({ id, code, page, title, objective, points, scenarios, picture, prompt, options }) => ({
+    id, code: overhaul.code, page, title, study: objective,
+    activity: { objective, points,
+      ...(scenarios ? { scenarios: scenarios.map(([title, prompt, correct, choices]) => ({ title, prompt, correct, choices })) } : {}),
+      ...(!scenarios && { prompt, options, feedback: options[0] })
+    },
+    ...(picture ? { picture: {
+      ...picture,
+      href: '/capacitacion/recursos/' + 'pasteurizadora-l1' + '/' + id + '.jpg',
+      file: path.join('Pasteurizadora/L1/recursos', 'swi920-' + picture.page + '.jpg')
+    } } : {}),
+    prompt, options
+  }))]
 }];

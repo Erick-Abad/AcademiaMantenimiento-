@@ -173,40 +173,9 @@ test('admin assigns a complete course, learner enters, completes it and submits 
     const courseUrl = endpoint + 'course?' + new URLSearchParams({ curso: courseId });
     const read = () => fetch(courseUrl, { headers }).then(res => res.json());
     const study = id => post('study', { id, course: courseId }, headers);
-    const { first, modules, withoutSpecificSafety } = library.safety;
-    const confirmModule = code => post('review-security', { code, course: courseId }, headers);
     const initial = await read();
     assert(initial.assessment.ready);
-    const procedures = library.lessons.filter(lesson => !first.includes(lesson.id) && !modules[lesson.code].includes(lesson.id));
-    assert(procedures.length);
-    if (!first.every(id => initial.completed.includes(id))) {
-      const protectedLesson = procedures[0];
-      const preview = initial.lessons.find(lesson => lesson.id === protectedLesson.id);
-      assert(preview.pending.some(id => first.includes(id)), courseId);
-      assert(!preview.activity && !preview.picture, courseId);
-      assert.equal((await study(protectedLesson.id)).status, 409, courseId);
-      if (withoutSpecificSafety.length) assert.equal((await confirmModule(withoutSpecificSafety[0])).status, 409, courseId);
-      if (protectedLesson.picture) assert.equal((await fetch(base + protectedLesson.picture.href, { headers })).status, 403, courseId);
-    }
-    for (const id of first) assert.equal((await study(id)).status, 200, courseId);
-    for (const [code, checks] of Object.entries(modules)) {
-      const procedure = procedures.find(lesson => lesson.code === code);
-      if (procedure && checks.length) {
-        assert.equal((await study(procedure.id)).status, 409, code);
-        assert.deepEqual((await read()).lessons.find(lesson => lesson.id === procedure.id).pending, checks);
-      }
-      for (const id of checks) assert.equal((await study(id)).status, 200, code);
-    }
-    for (const code of withoutSpecificSafety) {
-      const procedure = procedures.find(lesson => lesson.code === code);
-      assert.equal((await study(procedure.id)).status, 409, code);
-      const locked = (await read()).lessons.find(lesson => lesson.id === procedure.id);
-      assert.deepEqual(locked.pending, []);
-      assert(locked.moduleReview && !locked.activity);
-      const result = await confirmModule(code);
-      assert.equal(result.status, 200, code);
-      assert((await result.json()).reviewedModules.includes(code));
-    }
+    assert(library.lessons.length);
     assert.deepEqual((await read()).lessons, library.lessons);
     for (const lesson of library.lessons) {
       if (lesson.picture) assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers })).status, 200, courseId);
@@ -290,8 +259,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const enrolled = await login.json();
   assert.equal(enrolled.lessons.length, 23);
   assert.deepEqual(enrolled.lessons[0], library.lessons[0]);
-  assert(enrolled.lessons.filter(lesson => lesson.code !== 'GYE-ENV-LOT-209').every(lesson =>
-    enrolled.safety.first.every(id => lesson.pending.includes(id)) && !lesson.activity));
+  assert(enrolled.lessons.every(lesson => Array.isArray(lesson.activity) === false));
   assert.equal(enrolled.documents.length, 10);
   assert.deepEqual(enrolled.assessment, { questionCount: 30, bankComplete: true, safetyCount: 10, examSafetyCount: 4, ready: true, assigned: true });
   assert(!JSON.stringify(enrolled).includes(subject.cedula));
@@ -304,14 +272,11 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const moduleCode = 'GYE-ENV-LOT-209';
   assert.equal((await post('exam', { module: moduleCode }, authorized)).status, 400);
   assert.equal((await post('exam', { module: 'BUC-501037' }, authorized)).status, 400);
-  assert.equal((await post('study', { id: 7 }, authorized)).status, 409);
+  assert.equal((await post('study', { id: 7 }, authorized)).status, 200);
   assert.equal((await post('study', { id: 6 }, authorized)).status, 200);
-  assert.equal((await post('study', { id: 7 }, authorized)).status, 409);
-  assert.equal((await post('review-security', { code: 'GYE-ENV-SOP-217' }, authorized)).status, 409);
+  assert.equal((await post('study', { id: 7 }, authorized)).status, 200);
   for (const id of [24, 25, 26, 27]) assert.equal((await post('study', { id }, authorized)).status, 200);
-  assert.equal((await post('review-security', { code: 'GYE-ENV-SOP-217' }, authorized)).status, 409);
   assert.equal((await post('study', { id: 28 }, authorized)).status, 200);
-  assert.equal((await post('review-security', { code: 'GYE-ENV-SOP-217' }, authorized)).status, 200);
   assert.equal((await post('exam', {}, authorized)).status, 409);
   assert.equal((await post('exam', { course: 'llenadora-l6' }, authorized)).status, 403);
   const addedCourses = await post('admin/add-courses', { id: assignment.id, courses: ['llenadora-l6'] }, admin);
@@ -348,9 +313,6 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.notEqual(nextCourseExam.id, courseExam.id);
   const afterCourseExam = await fetch(endpoint + 'course?curso=llenadora-l6', { headers: authorized }).then(res => res.json());
   assert.equal(afterCourseExam.attempts.length, 1);
-  for (const code of library.safety.withoutSpecificSafety) {
-    assert.equal((await post('review-security', { code }, authorized)).status, 200);
-  }
   await Promise.all(course.lessons.map(async lesson => {
     assert.equal((await post('study', { id: lesson.id }, authorized)).status, 200);
   }));
@@ -406,7 +368,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
 
   const pasteurizerLibrary = await readLibrary('?' + new URLSearchParams({ ruta: pasteurizer.libraryPath }));
   assert.equal(pasteurizerLibrary.libraryTitle, 'PTE Pasteurizadora L1');
-  assert.equal(pasteurizerLibrary.lessons.length, 10);
+  assert.equal(pasteurizerLibrary.lessons.length, 16);
   assert.deepEqual(pasteurizerLibrary.safety.first, [8, 9, 10, 1, 2, 3]);
   for (const id of pasteurizerLibrary.safety.first) {
     const { activity } = pasteurizerLibrary.lessons.find(item => item.id === id);

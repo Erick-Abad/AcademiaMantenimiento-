@@ -181,10 +181,7 @@ function lessonRequirements(safety, lesson) {
 }
 
 function lessonAccess(safety, lesson, state) {
-  const pending = lessonRequirements(safety, lesson).filter(id => !state.completed.includes(id));
-  const moduleReview = safety.withoutSpecificSafety.includes(lesson.code) &&
-    !state.reviewedModules?.includes(lesson.code);
-  return { pending, moduleReview };
+  return { pending: [], moduleReview: false };
 }
 
 function questionsForCourse(course) {
@@ -319,8 +316,6 @@ function studyView(course, includeOriginals = false, state = null) {
     safety,
     lessons: course.lessons.map(lesson => {
       const { id, title, study, code, page, reference, activity, picture } = lesson;
-      const access = state && lessonAccess(safety, lesson, state);
-      if (access && (access.pending.length || access.moduleReview)) return { id, title, code, page, ...access };
       return { id, title, study, code, page, reference, activity, picture: picture ? {
         description: picture.description, code: picture.code, page: picture.page,
         href: picture.href || '/capacitacion/recursos/' + course.id + '/' + id + '.jpg'
@@ -629,19 +624,12 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       if (route === 'study') {
         const lesson = course.lessons.find(item => item.id === input.id);
         if (!lesson) fail(400, 'Competencia inválida.');
-        const access = lessonAccess(safety, lesson, courseState);
-        if (access.pending.length || access.moduleReview) {
-          fail(409, 'Revisa y confirma los capítulos de Seguridad pendientes antes de continuar.');
-        }
         if (!courseState.completed.includes(input.id)) courseState.completed.push(input.id);
         return courseView(assignment, courseId);
       }
       const questions = questionsForCourse(course);
       if (!assessmentStatus(questions).ready) {
         fail(409, 'La evaluación requiere 30 preguntas distintas y un banco de Seguridad completo.');
-      }
-      if (safety.withoutSpecificSafety.some(code => !courseState.reviewedModules?.includes(code))) {
-        fail(409, 'Confirma Seguridad en todos los procedimientos antes de rendir la evaluación.');
       }
       if (!course.lessons.every(lesson => courseState.completed.includes(lesson.id))) {
         fail(409, 'Completa todos los capítulos del curso antes de rendir la evaluación.');
@@ -689,11 +677,8 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
     if (await authorizeAdmin(request)) return true;
     const assignment = sessionAssignment(request, await store.read());
     if (!assignment || !assignedCourses(assignment).includes(courseId)) return false;
-    const course = courseById.get(courseId);
-    const lesson = course?.lessons.find(item => item.id === lessonId);
-    if (!lesson) return false;
-    const access = lessonAccess(courseSafety(course), lesson, readCourseState(assignment, courseId));
-    return !access.pending.length && !access.moduleReview;
+    return courseById.has(courseId) &&
+      courseById.get(courseId).lessons.some(item => item.id === lessonId);
   }
 
   async function hasSession(request) {

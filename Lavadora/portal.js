@@ -173,8 +173,35 @@ function scenarioPractice(scenarios) {
 
 function evaluationProgress(course) {
   const completedCount = course.lessons.filter(lesson => course.completed.includes(lesson.id)).length;
-  const pendingModules = course.safety?.withoutSpecificSafety.filter(code => !course.reviewedModules?.includes(code)) || [];
-  return { completedCount, remaining: course.lessons.length - completedCount, pendingModules };
+  return { completedCount, remaining: course.lessons.length - completedCount, pendingModules: [] };
+}
+
+function courseReadyForEvaluation(course) {
+  if (!course.assigned || !course.assessment?.ready) return false;
+  const { remaining, pendingModules } = evaluationProgress(course);
+  return remaining === 0 && pendingModules.length === 0;
+}
+
+function firstIncompleteProcedureChapter(course) {
+  const procedures = course.documents.filter(document => !document.embeddedSafety);
+  for (const document of procedures) {
+    const chapters = course.lessons.filter(lesson => lesson.code === document.code);
+    const chapter = chapters.find(lesson => !course.completed.includes(lesson.id));
+    if (chapter) return { document, chapter, index: chapters.indexOf(chapter) + 1 };
+  }
+  return null;
+}
+
+function nextProcedureAfter(course, code) {
+  const procedures = course.documents.filter(document => !document.embeddedSafety);
+  const index = procedures.findIndex(document => document.code === code);
+  if (index < 0) return null;
+  for (const document of procedures.slice(index + 1)) {
+    const chapters = course.lessons.filter(lesson => lesson.code === document.code);
+    const chapter = chapters.find(lesson => !course.completed.includes(lesson.id)) || chapters[0];
+    if (chapter) return { document, chapter, index: chapters.indexOf(chapter) + 1 };
+  }
+  return firstIncompleteProcedureChapter(course);
 }
 
 function evaluationPanel(course, example = false) {
@@ -226,10 +253,6 @@ function continueAfterSafety(origin, completed) {
   if (target.pending?.length) {
     return libraryView.btn('Continuar con Seguridad del procedimiento →', manualSafetyHref(target.code), 'primary');
   }
-  if (target.moduleReview) {
-    return '<form data-review-security="' + safe(target.code) + '" data-continue-study="' + target.id + '">' +
-      '<button class="primary">Continuar al procedimiento →</button><p class="feedback training-error" role="status"></p></form>';
-  }
   return libraryView.btn('Continuar al procedimiento →', lessonHref(target), 'primary');
 }
 
@@ -252,34 +275,28 @@ function manualSafetyHref(code) {
 
 function modulePage(manual, completed, showSafety = false) {
   const ids = requiredSafety(manual.code);
-  const safety = ids.map(id => studyCourse.lessons.find(lesson => lesson.id === id));
+  const safety = ids.map(id => studyCourse.lessons.find(lesson => lesson.id === id)).filter(Boolean);
   const procedure = manual.chapters.filter(chapter => !ids.includes(chapter.id));
   const next = completed && safety.find(lesson => !completed.includes(lesson.id));
-  const general = studyCourse.safety?.withoutSpecificSafety.includes(manual.code);
-  const confirmation = completed && general && !studyCourse.reviewedModules?.includes(manual.code);
-  const locked = Boolean(next || confirmation);
-  const showReview = safety.length && (showSafety || locked || !procedure.length);
+  const showReview = safety.length > 0;
   const sourceDocuments = showReview ? studyCourse.documents.filter(document => safety.some(lesson => lesson.code === document.code)) : [manual];
   const originals = sourceDocuments.filter(document => document.pdfHref);
   const links = originals.length ? '<div class="study-actions">' + originals.map(document =>
     '<a class="btn" href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">PDF original · ' + safe(document.code) + '</a>'
   ).join('') + '</div>' : '';
-  const steps = safety.length && procedure.length && !locked ? '<nav class="study-actions" aria-label="Secciones del procedimiento">' +
-    '<a class="btn' + (showReview ? ' primary' : '') + '" href="' + manualSafetyHref(manual.code) + '"' + (showReview ? ' aria-current="page"' : '') + '>Seguridad</a>' +
-    '<a class="btn' + (!showReview ? ' primary' : '') + '" href="' + libraryView.manualLink(manual.code) + '"' + (!showReview ? ' aria-current="page"' : '') + '>Procedimiento</a></nav>' : '';
+  const steps = safety.length && procedure.length ? '<nav class="study-actions" aria-label="Secciones del procedimiento">' +
+    '<a class="btn primary" href="' + manualSafetyHref(manual.code) + '">Seguridad</a>' +
+    '<a class="btn" href="' + libraryView.manualLink(manual.code) + '">Procedimiento</a></nav>' : '';
   const review = '<section class="panel safety-panel" id="course-safety"><div class="row"><h2>Seguridad</h2>' +
-    (completed ? '<strong>' + safety.filter(lesson => completed.includes(lesson.id)).length + ' de ' + safety.length + ' revisados</strong>' : '') +
-    '</div>' + (locked ? '<p>Completa la revisión de Seguridad para abrir los capítulos del procedimiento.</p>' : '') +
-    (general && !completed ? '<p>Este procedimiento utiliza la revisión de Seguridad general del curso.</p>' : '') +
-    chapterCards(safety, completed, manual.code, next) +
-    (!next && confirmation ? '<form data-review-security="' + safe(manual.code) + '"><button class="primary">Confirmar Seguridad y continuar</button>' +
-      '<p class="feedback training-error" role="status"></p></form>' : '') + links + '</section>';
+    (completed ? '<strong>' + safety.filter(lesson => completed.includes(lesson.id)).length + ' de ' + safety.length + ' estudiados</strong>' : '') +
+    '</div>' + chapterCards(safety, completed, manual.code, next) + links + '</section>';
   const chapters = '<section class="panel procedure-panel"><h2>Capítulos del procedimiento</h2>' +
     (completed ? libraryView.bar(procedure.filter(chapter => completed.includes(chapter.id)).length, procedure.length, 'Avance del procedimiento') : '') +
     chapterCards(procedure, completed) + links + '</section>';
   show('<div class="study-page-nav">' + libraryView.btn('← Volver al curso', manual.listHref) + '</div>' +
     '<section class="panel study-heading"><p>' + safe(manual.code) + '</p><h1>' + safe(manual.title) + '</h1><p>' +
-    safe(manual.objective) + '</p>' + steps + '</section>' + (showReview ? review : chapters));
+    safe(manual.objective) + '</p>' + steps + '</section>' +
+    (showReview ? review + chapters : chapters));
 }
 
 function chapterPage(manual, index, completed, origin) {
@@ -289,11 +306,6 @@ function chapterPage(manual, index, completed, origin) {
   const isSafety = required.includes(chapter.id);
   const backHref = isSafety ? manualSafetyHref(origin.code) : libraryView.manualLink(origin.code);
   const back = libraryView.btn(isSafety ? '← Volver a Seguridad' : '← Volver al procedimiento', backHref);
-  if (chapter.pending) {
-    return show('<div class="study-page-nav">' + libraryView.btn('← Volver al curso', origin.listHref) + '</div>' +
-      '<section class="panel study-heading"><h1>Seguridad pendiente</h1><p role="status">Completa la revisión de Seguridad para abrir este capítulo.</p>' +
-      libraryView.btn('Revisar Seguridad', manualSafetyHref(origin.code), 'primary') + '</section>');
-  }
   const nextSafety = isSafety && required.map(id => studyCourse.lessons.find(item => item.id === id))
     .find(item => item.id !== chapter.id && !item.pending && (completed ? !completed.includes(item.id) : required.indexOf(item.id) > required.indexOf(chapter.id)));
   const next = isSafety ? nextSafety : manual.chapters.slice(index).find(item => !required.includes(item.id) && !item.pending);
@@ -311,7 +323,7 @@ function chapterPage(manual, index, completed, origin) {
     '<div class="study-actions chapter-nav">' +
     (completed && !read ? '<form data-study="' + chapter.id + '"' +
       (lastProcedure ? ' data-finish-procedure="' + safe(manual.code) + '"' : '') + '><button class="primary">' +
-      (isSafety ? 'Confirmar revisión' : lastProcedure ? 'Finalizar procedimiento' : 'Marcar como estudiado') +
+      (isSafety ? 'Marcar como estudiado' : lastProcedure ? 'Finalizar procedimiento' : 'Marcar como estudiado') +
       '</button><p class="feedback training-error" role="status"></p></form>' :
       lastProcedure ? libraryView.btn('Finalizar procedimiento', '#finalizar/' + encodeURIComponent(manual.code), 'primary') :
       next ? libraryView.btn(isSafety ? 'Siguiente revisión →' : 'Siguiente capítulo →', lessonHref(next, isSafety ? origin.code : undefined), 'primary') :
@@ -993,7 +1005,14 @@ app.addEventListener('submit', async event => {
       const id = Number(form.dataset.study);
       const course = await request('study', { id, course: studyCourse.courseId });
       if (form.dataset.finishProcedure) {
-        history.replaceState(null, '', '#finalizar/' + encodeURIComponent(form.dataset.finishProcedure));
+        if (courseReadyForEvaluation(course)) {
+          history.replaceState(null, '', '#evaluacion/' + encodeURIComponent(course.courseId));
+        } else {
+          const next = nextProcedureAfter(course, form.dataset.finishProcedure);
+          history.replaceState(null, '',
+            next ? '#capitulo/' + encodeURIComponent(next.document.code) + '/' + next.index :
+              '#finalizar/' + encodeURIComponent(form.dataset.finishProcedure));
+        }
       }
       renderCourse(course);
     }

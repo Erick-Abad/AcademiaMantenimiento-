@@ -5,6 +5,7 @@
   "scripts": {
     "start": "npm --prefix \"Llenadora/Llenadora L6\" start",
     "test": "npm --prefix \"Llenadora/Llenadora L6\" test",
+    "smoke": "npm --prefix \"Llenadora/Llenadora L6\" run smoke --",
     "empaquetar:originales": "node \"Llenadora/Llenadora L6/tools/empaquetar-originales.js\""
   }
 }
