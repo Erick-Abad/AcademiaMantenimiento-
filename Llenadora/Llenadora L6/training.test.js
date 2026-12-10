@@ -368,7 +368,18 @@ test('admin assigns a complete course, learner enters, completes it and submits 
 
   const pasteurizerLibrary = await readLibrary('?' + new URLSearchParams({ ruta: pasteurizer.libraryPath }));
   assert.equal(pasteurizerLibrary.libraryTitle, 'PTE Pasteurizadora L1');
-  assert.equal(pasteurizerLibrary.lessons.length, 16);
+  assert.equal(pasteurizerLibrary.lessons.length, 20);
+  const updatedProcedure = pasteurizerLibrary.documents.find(item => item.code === 'GYE-ENV-SWI-1013');
+  assert.equal(updatedProcedure.revision, '005');
+  assert.equal(updatedProcedure.pages, 13);
+  const updatedLessons = pasteurizerLibrary.lessons.filter(item => item.id >= 17 && item.id <= 20);
+  assert.deepEqual(updatedLessons.map(item => item.page), [8, 9, 9, 12]);
+  assert(updatedLessons.every(item => item.activity.scenarios.length === 2));
+  assert.equal(questionsForCourse(pasteurizer).filter(item => item.lessonId >= 17 && item.lessonId <= 20).length >= 4, true);
+  for (const question of questionsForCourse(pasteurizer).filter(item => item.code === 'GYE-ENV-SWI-1013')) {
+    const lesson = pasteurizer.lessons.find(item => item.id === question.lessonId);
+    assert.equal(lesson.page, question.page, question.prompt);
+  }
   assert.deepEqual(pasteurizerLibrary.safety.first, [8, 9, 10, 1, 2, 3]);
   for (const id of pasteurizerLibrary.safety.first) {
     const { activity } = pasteurizerLibrary.lessons.find(item => item.id === id);

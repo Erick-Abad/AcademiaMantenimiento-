@@ -16,7 +16,15 @@ module.exports = {
     [2, true, 'El certificado tiene lecturas de oxígeno y explosividad, pero falta toxicidad. ¿Cómo manejas el ingreso?',
       'Mantengo el ingreso suspendido hasta obtener y validar todas las lecturas con el responsable.', 'Autorizo el ingreso porque ya hay dos lecturas.', 'Dejo que el vigía estime el dato que falta desde el acceso.'],
     [6, false, 'La banda se ve íntegra, pero una unión de cadena muestra un pasador dañado. ¿Cómo registras el hallazgo?',
-      'Identifico el tanque y la unión donde está el pasador dañado.', 'Doy por conforme la extracción porque la banda se ve íntegra.', 'Registro el daño como una fuga de la compuerta.']
+      'Identifico el tanque y la unión donde está el pasador dañado.', 'Doy por conforme la extracción porque la banda se ve íntegra.', 'Registro el daño como una fuga de la compuerta.'],
+    [17, true, 'Una línea de vapor puede afectar el punto de inspección y aún no está aislada. ¿Cómo autorizas el ingreso?',
+      'Mantengo el ingreso pendiente hasta completar y verificar los aislamientos aplicables.', 'Ingreso porque el aislamiento eléctrico está aplicado.', 'Pido al vigía que observe la línea mientras trabajo.'],
+    [18, false, 'La revisión no define un torque numérico para los pernos. ¿Qué valor utilizas al ajustar?',
+      'El indicado por el fabricante y aplicado con un torquímetro calibrado.', 'El que aparece como ejemplo en una ilustración.', 'El que se utilizó en otra máquina similar.'],
+    [19, true, 'Encuentras una fisura y proponen soldarla sin evaluación estructural ni permiso en caliente. ¿Qué haces?',
+      'Detengo la modificación y coordino la evaluación, metodología y permisos aprobados.', 'Inicio la soldadura y registro el hallazgo al terminar.', 'Instalo una placa disponible para cubrir la fisura.'],
+    [20, false, 'El esquema muestra cantidades y pesos aproximados de fulcros. ¿Qué confirmas antes de planificar la manipulación?',
+      'La cantidad y el peso reales en campo y los medios de manipulación adecuados.', 'Solo el peso aproximado que aparece en el esquema.', 'El peso después de retirar los fulcros.']
   ],
   'herramientas-taladro': [
     [2, true, 'Un taladro tiene identificación vigente y un enchufe agrietado. ¿Qué decides en el chequeo?',

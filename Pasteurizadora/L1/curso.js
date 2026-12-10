@@ -8,10 +8,10 @@ const source = {
   machine: 'Barry Wehmiller',
   category: 'Inspección',
   origin: 'Guayaquil',
-  revision: '004',
+  revision: '005',
   objective: 'Reconocer las condiciones de seguridad y los puntos de inspección del pasteurizador túnel de Línea 1.',
   lines: [1],
-  pages: 11
+  pages: 13
 };
 
 const overhaul = {
@@ -204,8 +204,8 @@ const chapters = [
     title: 'Medición de la atmósfera',
     objective: 'Interpreta los registros del certificado de espacio confinado.',
     points: [
-      'Confirma en el análisis de riesgos cuándo y con qué frecuencia medir. Usa un detector en buen estado y calibrado.',
-      'Registra la hora y los resultados de oxígeno, explosividad y toxicidad en el certificado de apoyo.',
+      'Usa un detector en buen estado, calibrado y verificado. La revisión fija mediciones como mínimo cada 10 minutos, antes de cada nuevo ingreso o relevo y cuando cambien las condiciones.',
+      'El procedimiento propone monitoreo continuo durante la ocupación. Registra la hora y las concentraciones de oxígeno, explosividad y contaminantes pertinentes en el certificado de apoyo.',
       'Para decidir si se puede ingresar o continuar, revisa todos los resultados con el responsable autorizado y los criterios del permiso vigente.'
     ],
     scenarios: [
@@ -230,7 +230,8 @@ const chapters = [
     objective: 'Distingue la supervisión que exige el ingreso a un espacio confinado.',
     points: [
       'Antes de ingresar, confirma la evaluación de riesgos y quién será el vigía durante toda la intervención.',
-      'Si eres vigía, permanece fuera junto al acceso, controla las entradas y salidas y mantén la comunicación con el personal.',
+      'Si eres vigía, permanece fuera junto al acceso, registra las entradas y salidas, controla el tiempo autorizado y mantén comunicación permanente con el personal.',
+      'Antes de que ingrese un relevo, el trabajador saliente debe haber salido. Si hay alarma, falla de ventilación o pérdida de comunicación, evacúa y suspende; solo se reingresa con autorización y una nueva evaluación.',
       'Si aparece un riesgo grave o se compromete la salida, suspende el trabajo y ordena evacuar.'
     ],
     scenarios: [
@@ -265,7 +266,7 @@ const chapters = [
       'Los espárragos de nivelación', 'Los pasadores de la malla', 'Los cauchos de compuertas', 'Los vástagos hidráulicos']
   },
   {
-    page: 7, figurePage: 8, figure: 'Mecanismos de transporte, rodillos y fulcros',
+    page: 11, figurePage: 11, figure: 'Mecanismos de transporte, rodillos y fulcros',
     title: 'Mecanismos externos y sistema hidráulico',
     objective: 'Relaciona las anomalías externas con los puntos de revisión.',
     points: [
@@ -281,7 +282,7 @@ const chapters = [
       'El estado de los cauchos de compuertas', 'El ajuste de la tapa del filtro de calentamiento']
   },
   {
-    page: 9, figurePage: 9, figure: 'Banda, malla y guías de extracción de sólidos',
+    page: 7, figurePage: 7, figure: 'Banda, malla y guías de extracción de sólidos',
     title: 'Extracción de sólidos y compuertas',
     objective: 'Distingue qué revisar en la banda, la malla, las guías y los sellos.',
     points: [
@@ -314,6 +315,105 @@ const chapters = [
   }
 ];
 
+const updatedChapters = [
+  {
+    id: 17, page: 8, title: 'Ingreso seguro al espacio confinado tipo B',
+    objective: 'Prepara el acceso y asegura las energías antes de inspeccionar el equipo.',
+    picture: { page: 8, description: 'Preparación del acceso y coordinación de la inspección' },
+    points: [
+      'La revisión clasifica el interior como espacio confinado tipo B. Antes de ingresar, confirma permiso, certificado de apoyo, aptitud del personal, análisis de riesgos, LOTOTO y plan de rescate con los responsables.',
+      'Prioriza la inspección desde las compuertas laterales para evitar ingresos innecesarios. Delimita el área y verifica las herramientas, accesos, ventilación, iluminación y temperatura.',
+      'Aísla las energías eléctricas, hidráulicas, mecánicas y térmicas, además de las líneas de agua, vapor y condensado. Purga, verifica energía cero y asegura los componentes que puedan desplazarse.'
+    ],
+    scenarios: [
+      ['Inspección desde el exterior', 'Un punto de pernos puede revisarse desde una compuerta lateral. ¿Qué enfoque indica la revisión?', 1, [
+        ['Ingresar para inspeccionar todos los puntos por igual', 'La revisión prioriza la inspección desde compuertas laterales para evitar ingresos innecesarios.'],
+        ['Inspeccionar desde la compuerta y limitar el ingreso a lo necesario', 'Priorizar el acceso lateral reduce los ingresos innecesarios al espacio confinado.'],
+        ['Omitir el punto porque no se requiere ingreso', 'El punto aún debe inspeccionarse; coordina el acceso seguro previsto.']
+      ]],
+      ['Aislamiento incompleto', 'El LOTOTO eléctrico está aplicado, pero falta aislar una línea de vapor que puede afectar el trabajo. ¿Qué haces?', 0, [
+        ['Mantengo el ingreso pendiente hasta completar y verificar los aislamientos aplicables', 'La revisión incluye energías térmicas y líneas de agua, vapor y condensado.'],
+        ['Ingreso si el equipo está detenido', 'La detención no controla todas las fuentes de energía ni el desplazamiento de componentes.'],
+        ['Pido al vigía que observe la línea mientras trabajo', 'La vigilancia no reemplaza el aislamiento, la purga ni la verificación de energía cero.']
+      ]]
+    ],
+    prompt: '¿Qué medida reduce ingresos innecesarios al pasteurizador?',
+    options: ['Priorizar la inspección desde las compuertas laterales', 'Ingresar primero y revisar el acceso después', 'Omitir los puntos que se vean desde el exterior', 'Dejar las energías hidráulicas para el final']
+  },
+  {
+    id: 18, page: 9, title: 'Inspección y cambio de pernos',
+    objective: 'Reconoce defectos de fijación y confirma el método aprobado antes de ajustar o reemplazar.',
+    picture: { page: 9, description: 'Inspección y reemplazo de pernos según especificación aprobada' },
+    points: [
+      'En ambos pisos y lados, inspecciona pernos, tuercas, arandelas y roscas de brazos y soportes. Registra elementos flojos, rotos, faltantes, corroídos o deformados y comunica anomalías al Líder de Mantenimiento.',
+      'Antes de ajustar o reemplazar, verifica la estabilidad de brazos y vigas y utiliza el soporte mecánico aprobado. Limpia e inspecciona los alojamientos y roscas.',
+      'Instala fijaciones de especificación aprobada y usa un torquímetro calibrado según el torque indicado por el fabricante. La revisión no define un valor numérico: no tomes valores de una ilustración como especificación.'
+    ],
+    scenarios: [
+      ['Perno roto en un soporte', 'Encuentras un perno roto en un soporte de viga. ¿Qué debes confirmar antes de reemplazarlo?', 2, [
+        ['Instalar uno de tamaño parecido y ajustar a criterio', 'El repuesto debe corresponder a una especificación aprobada y el montaje requiere el torque indicado.'],
+        ['Retirar el perno sin verificar la estabilidad de la viga', 'Primero verifica la estabilidad y el soporte mecánico aprobado.'],
+        ['Asegurar la estabilidad, inspeccionar alojamiento y rosca, y usar una fijación aprobada', 'La revisión exige controlar la estabilidad y revisar la rosca antes de instalar el repuesto.']
+      ]],
+      ['Torque no especificado', 'Una ilustración muestra una lectura de torque, pero la revisión no define el valor para el equipo. ¿Cuál aplicas?', 0, [
+        ['El valor indicado por el fabricante con un torquímetro calibrado', 'La revisión remite a la especificación del fabricante; no establece un número propio.'],
+        ['El valor que aparece en la ilustración', 'Una ilustración no sustituye la especificación del fabricante para este equipo.'],
+        ['El valor usado en otra máquina similar', 'No asumas que otra máquina tiene la misma especificación.']
+      ]]
+    ],
+    prompt: '¿Qué referencia define el torque final de los pernos?',
+    options: ['La especificación del fabricante y un torquímetro calibrado', 'La lectura dibujada en una ilustración', 'El ajuste de una máquina similar', 'La fuerza aplicada con una palanca']
+  },
+  {
+    id: 19, page: 9, title: 'Fisuras, refuerzos y verificación técnica',
+    objective: 'Gestiona daños estructurales y confirma la aprobación antes de reparar.',
+    picture: { page: 10, description: 'Placa de refuerzo con diseño aprobado e inspección de uniones' },
+    points: [
+      'Registra la ubicación y extensión de cada fisura. Solicita evaluación estructural y metodología aprobada; coordina con Mantenimiento y Seguridad Industrial antes de cambiar el alcance.',
+      'Para trabajos en caliente, aplica el permiso y procedimiento de soldadura aprobados, con estabilidad de la estructura, ventilación, extracción localizada, vigilancia contra incendios y monitoreo atmosférico. Inspecciona la reparación cuando se haya enfriado.',
+      'Instala placas de refuerzo solo si Ingeniería o Mantenimiento determina que son necesarias y valida diseño, material y dimensiones. Antes de cerrar, verifica torque, uniones, alineación, interferencias y elementos sueltos; registra resultados y solicita conformidad técnica.'
+    ],
+    scenarios: [
+      ['Fisura en una viga', 'Detectas una fisura y el equipo propone soldarla de inmediato sin evaluación ni permiso en caliente. ¿Qué haces?', 1, [
+        ['Iniciar la soldadura y registrar el hallazgo después', 'La revisión exige evaluación estructural, metodología aprobada y controles de trabajo en caliente.'],
+        ['Detener la modificación y coordinar evaluación, método y permisos aprobados', 'No se debe reparar una fisura sin evaluación y metodología autorizada.'],
+        ['Cubrir la fisura con una placa disponible', 'Un refuerzo requiere diseño, material y dimensiones validados.']
+      ]],
+      ['Refuerzo sin diseño', 'Se propone instalar una placa, pero no hay diseño aprobado. ¿Cómo continúas?', 0, [
+        ['Mantener la intervención pendiente hasta validar el diseño y los materiales', 'La revisión no autoriza cortes ni soldaduras estructurales sin diseño y secuencia aprobados.'],
+        ['Usar una placa sobrante y revisar la alineación al final', 'El material y las dimensiones deben estar validados antes de instalar el refuerzo.'],
+        ['Instalarla y solicitar la aprobación después', 'La aprobación debe preceder a la intervención.']
+      ]]
+    ],
+    prompt: '¿Qué debe estar aprobado antes de instalar una placa de refuerzo?',
+    options: ['El diseño, el material y las dimensiones', 'Solo la disponibilidad de la placa', 'Únicamente el permiso de entrada', 'La lectura de torque de una ilustración']
+  },
+  {
+    id: 20, page: 12, title: 'Mantenimiento correctivo de mecanismos y fulcros',
+    objective: 'Conecta los hallazgos de inspección con una intervención controlada y verificable.',
+    picture: { page: 12, description: 'Ubicación de mecanismos y fulcros para mantenimiento correctivo' },
+    points: [
+      'Si la inspección externa encuentra una anomalía, intervén solo con autorización, LOTOTO y aseguramiento mecánico del sistema de elevación. Revisa fulcros, soportes, ejes, pernos, pasadores, placas de deslizamiento y superficies de rodadura.',
+      'Antes del desmontaje, confirma la estabilidad y los soportes aprobados. Usa medios de manipulación adecuados al peso real; la cantidad y el peso indicados en una imagen deben confirmarse en campo.',
+      'Cambia chumaceras, rodamientos y placas según metodología y especificaciones aprobadas. En el montaje verifica alineación y torque del fabricante, registra la intervención y conserva el bloqueo hasta completar las verificaciones previas a la prueba.'
+    ],
+    scenarios: [
+      ['Anomalía en un fulcro', 'La inspección detecta daño en un fulcro. ¿Qué debe estar controlado antes de desmontarlo?', 1, [
+        ['Solo la parada del equipo y el área despejada', 'La parada por sí sola no asegura las energías ni el sistema de elevación.'],
+        ['Autorización, LOTOTO, aseguramiento mecánico y soportes estables aprobados', 'La revisión requiere controlar energías y el movimiento del sistema de elevación antes del desmontaje.'],
+        ['Únicamente el repuesto nuevo', 'Los repuestos no sustituyen los controles de energía y estabilidad.']
+      ]],
+      ['Peso indicado en una imagen', 'El esquema indica una cantidad y un peso aproximados, pero el equipo real no se ha verificado. ¿Cómo preparas la maniobra?', 0, [
+        ['Confirmo cantidad y peso en campo y selecciono medios adecuados antes de manipular', 'La revisión indica expresamente confirmar esos datos en campo.'],
+        ['Planifico usando los valores aproximados sin revisar el equipo', 'Los valores aproximados no sustituyen la comprobación del equipo real.'],
+        ['Desmonto primero y calculo el peso después', 'La estabilidad y los medios de manipulación deben definirse antes del desmontaje.']
+      ]]
+    ],
+    prompt: '¿Qué debe confirmarse antes de planificar la manipulación de los fulcros?',
+    options: ['La cantidad y el peso reales en campo', 'Solo el peso aproximado de la imagen', 'La velocidad nominal de producción', 'El número del turno que hará la prueba']
+  }
+];
+
 module.exports = [{
   id: 'pasteurizadora-l1',
   directory: 'Pasteurizadora/L1',
@@ -323,7 +423,7 @@ module.exports = [{
   scope: 'Pasteurizadora L1',
   title: 'Pasteurizadora túnel Barry Wehmiller · Línea 1',
   sourceLine: 'Línea 1',
-  description: 'Inspección integral del pasteurizador túnel Barry Wehmiller de Línea 1.',
+  description: 'Inspección integral actualizada del pasteurizador túnel Barry Wehmiller de Línea 1.',
   notice: 'Para intervenir el equipo, verifica el procedimiento vigente, el permiso de trabajo y la cartilla LOTOTO con el personal autorizado.',
   passingScore: 70,
   bankVersion: 5,
@@ -335,6 +435,14 @@ module.exports = [{
       { prompt: practice[0], options: practice.slice(1), feedback }) },
     picture: { code: source.code, page: figurePage, description: figure },
     prompt: exam[0], options: exam.slice(1)
+  })), ...updatedChapters.map(({ id, page, title, objective, points, scenarios, picture, prompt, options }) => ({
+    id, code: source.code, page, title, study: objective,
+    activity: { objective, points, scenarios: scenarios.map(([title, prompt, correct, choices]) => ({ title, prompt, correct, choices })) },
+    picture: {
+      code: source.code, page: picture.page, description: picture.description,
+      file: path.join('Pasteurizadora/L1/recursos', id + '.jpg')
+    },
+    prompt, options
   })), ...lototo.lessons, ...overhaulChapters.map(({ id, code, page, title, objective, points, scenarios, picture, prompt, options }) => ({
     id, code: overhaul.code, page, title, study: objective,
     activity: { objective, points,

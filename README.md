@@ -2,7 +2,7 @@
 
 - **Llenadora** reúne [L6](Llenadora/Llenadora%20L6/README.md) y [L7](Llenadora/Llenadora%20L7/COBERTURA-DOCUMENTAL.md), con sus documentos, contenidos y evaluaciones.
 - **Lavadora** reúne [Validación L6](Lavadora/L6/README.md) y la inspección integral de Línea 1, con ocho clases basadas en el SWI-1014 y una evaluación propia.
-- **Pasteurizadora** reúne la inspección integral de Línea 1, con siete clases interactivas basadas en el SWI-1013 y una evaluación por código.
+- **Pasteurizadora** reúne la inspección integral actualizada de Línea 1, con once clases interactivas basadas en el SWI-1013 y una evaluación por código.
 - **Herramientas** reúne los cursos de taladro, herramientas eléctricas, amoladora, fresadora y soldadura, asignables por separado.
 
 Desde la raíz ejecuta `npm.cmd start` en PowerShell. La [portada](http://localhost:3000/) ofrece los accesos por código y de administrador. Las bibliotecas están disponibles para administradores y participantes con sesión; el enlace `/bibliotecas/` de un participante lo lleva a **Todos los cursos**. Ejecuta `npm.cmd test` para verificar el proyecto. Para consultar Llenadora L6 sin servidor desde la copia local, abre `bibliotecas.html` y elige **Abrir L6**.
