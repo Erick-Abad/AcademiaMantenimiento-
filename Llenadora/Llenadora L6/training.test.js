@@ -176,6 +176,13 @@ test('admin assigns a complete course, learner enters, completes it and submits 
     const initial = await read();
     assert(initial.assessment.ready);
     assert(library.lessons.length);
+    const protectedLesson = initial.lessons.find(lesson => lesson.pending?.length);
+    assert(protectedLesson, courseId);
+    assert.equal((await study(protectedLesson.id)).status, 409);
+    for (const id of library.safety.first) assert.equal((await study(id)).status, 200);
+    for (const ids of Object.values(library.safety.modules)) {
+      for (const id of ids) assert.equal((await study(id)).status, 200);
+    }
     assert.deepEqual((await read()).lessons, library.lessons);
     for (const lesson of library.lessons) {
       if (lesson.picture) assert.equal((await fetch(base + lesson.picture.href, { method: 'HEAD', headers })).status, 200, courseId);
@@ -261,7 +268,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   assert.deepEqual(enrolled.lessons[0], library.lessons[0]);
   assert(enrolled.lessons.every(lesson => Array.isArray(lesson.activity) === false));
   assert.equal(enrolled.documents.length, 10);
-  assert.deepEqual(enrolled.assessment, { questionCount: 30, bankComplete: true, safetyCount: 10, examSafetyCount: 4, ready: true, assigned: true });
+  assert.deepEqual(enrolled.assessment, { questionCount: 30, bankComplete: true, safetyCount: 10, examSafetyCount: 4, minimumSafetyCorrect: 3, ready: true, assigned: true });
   assert(!JSON.stringify(enrolled).includes(subject.cedula));
   const operator = await post('enter', { code: duplicate.code, cedula: subject.cedula }).then(res => res.json());
   assert.deepEqual(operator.lessons, enrolled.lessons);
@@ -272,9 +279,9 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const moduleCode = 'GYE-ENV-LOT-209';
   assert.equal((await post('exam', { module: moduleCode }, authorized)).status, 400);
   assert.equal((await post('exam', { module: 'BUC-501037' }, authorized)).status, 400);
-  assert.equal((await post('study', { id: 7 }, authorized)).status, 200);
+  assert.equal((await post('study', { id: 7 }, authorized)).status, 409);
   assert.equal((await post('study', { id: 6 }, authorized)).status, 200);
-  assert.equal((await post('study', { id: 7 }, authorized)).status, 200);
+  assert.equal((await post('study', { id: 7 }, authorized)).status, 409);
   for (const id of [24, 25, 26, 27]) assert.equal((await post('study', { id }, authorized)).status, 200);
   assert.equal((await post('study', { id: 28 }, authorized)).status, 200);
   assert.equal((await post('exam', {}, authorized)).status, 409);
@@ -325,9 +332,12 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const correct = item => item.questions.map(question =>
     question.options.indexOf(washerBank.find(answer => answer.prompt === question.prompt && answer.code === question.code).answer));
   assertExamMix(exam);
-  const wrong = correct(exam).map((option, index) => (option + 1) % exam.questions[index].options.length);
+  const wrong = correct(exam);
+  for (const index of exam.questions.flatMap((question, index) => question.safety ? [index] : []).slice(0, 2)) {
+    wrong[index] = (wrong[index] + 1) % exam.questions[index].options.length;
+  }
   const fail = await post('finish', { examId: exam.id, answers: wrong }, authorized).then(res => res.json());
-  assert.deepEqual([fail.score, fail.passed], [0, false]);
+  assert.deepEqual([fail.score, fail.safetyCorrect, fail.passed], [75, 2, false]);
   const retry = await post('exam', {}, authorized).then(res => res.json());
   const submitted = { examId: retry.id, answers: correct(retry) };
   const pass = await post('finish', submitted, authorized).then(res => res.json());
@@ -336,7 +346,7 @@ test('admin assigns a complete course, learner enters, completes it and submits 
   const dashboard = await fetch(endpoint + 'admin', { headers: admin }).then(res => res.json());
   assert.deepEqual(dashboard.assignments.filter(item => [collaboratorId, duplicate.id].includes(item.id)).map(item => [item.type, item.shart]),
     [['colaborador', 'FAKE-123'], ['colaborador', 'NO-APLICA']]);
-  assert.deepEqual(dashboard.assignments.find(item => item.id === assignment.id).attempts.map(item => item.score), [0, 100, 100]);
+  assert.deepEqual(dashboard.assignments.find(item => item.id === assignment.id).attempts.map(item => item.score), [75, 100, 100]);
   assert.deepEqual(dashboard.assignments.find(item => item.id === assignment.id).attempts.map(item => item.courseId),
     ['lavadora-l6', 'lavadora-l6', 'llenadora-l6']);
   assert.equal(dashboard.assignments.find(item => item.id === assignment.id).moduleAttempts.length, 0);

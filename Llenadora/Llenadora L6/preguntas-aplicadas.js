@@ -4,7 +4,11 @@ module.exports = {
     [24, true, 'El permiso se preparó para una limpieza. Ya en sitio, el equipo propone intervenir también la descarga. ¿Qué haces antes de ampliar el trabajo?',
       'Pauso y reviso el alcance, los riesgos y los controles con el responsable.', 'Uso el permiso inicial porque la descarga forma parte de la lavadora.', 'Incorporo la tarea al registro después de hacerla.'],
     [13, false, 'Una botella de prueba queda fuera del patrón de enjuague y el cedazo está limpio. ¿Qué observas primero?',
-      'La distribución del rociado y la alineación de la ducha en ese punto.', 'La tensión de la malla del extractor de etiquetas.', 'La velocidad del transportador de cajas.']
+      'La distribución del rociado y la alineación de la ducha en ese punto.', 'La tensión de la malla del extractor de etiquetas.', 'La velocidad del transportador de cajas.'],
+    [14, false, 'Tras un cambio de formato, la botella roza al entrar. ¿Qué verificas para orientar el diagnóstico?', 'La compatibilidad de la guía instalada y la alineación con el nuevo formato.', 'La temperatura de un tanque de otra línea.', 'El código de la escobilla del extractor.'],
+    [19, false, 'Se reporta un punto seco en la descarga. ¿Qué información permite ubicarlo en el esquema de lubricación?', 'El conjunto, la posición exacta y el componente observado.', 'La concentración química del último lavado.', 'La velocidad de un transportador de otra línea.'],
+    [20, false, 'Una llave resbala en la cabeza de una fijación. ¿Qué compruebas antes de retomar el ajuste?', 'La medida, el tipo y el estado de la herramienta en relación con la fijación.', 'El color de la herramienta y del equipo.', 'La antigüedad del formato de botella.'],
+    [23, false, 'Aparece vidrio a la salida después de cambiar de formato. ¿Qué reportas para aplicar el plan de reacción?', 'Ubicación del vidrio, formato, momento y condiciones observadas.', 'Solo la hora aproximada en que comenzó el turno.', 'Una causa supuesta sin registrar el lugar.']
   ],
   'lavadora-l1': [
     [9, true, 'Un contratista se incorpora después de la charla previa. ¿Cómo lo integras antes de que intervenga?',
@@ -70,7 +74,14 @@ module.exports = {
     [50, false, 'La galga confirma el coronado, pero una botella subllenada pasa el Checkmat. ¿Qué control sigue pendiente?',
       'La verificación del rechazo de botellas subllenadas.', 'La verificación del coronado con la galga.', 'La selección del formato por el color de la etiqueta.'],
     [71, false, 'Durante la inspección ves rayas pronunciadas en la rodadura de una leva. ¿Qué otro componente puede verse afectado?',
-      'Los rodillos que se desplazan sobre esa leva.', 'Los manómetros de servicio en el tablero.', 'La malla del extractor de etiquetas.']
+      'Los rodillos que se desplazan sobre esa leva.', 'Los manómetros de servicio en el tablero.', 'La malla del extractor de etiquetas.'],
+    [20, false, 'El CIP no recircula y las válvulas permanecen inmóviles. ¿Qué datos orientan el reporte?', 'El estado del programa CIP y del suministro de aire a las válvulas.', 'La galga del coronador y la posición de las guías.', 'El código del cartón de tapas.'],
+    [41, true, 'En la revisión de arranque falla un dispositivo de Seguridad. ¿Qué decisión corresponde?', 'Mantener pendiente el arranque y comunicar el hallazgo al responsable.', 'Arrancar a menor velocidad para observar el proceso.', 'Registrar el hallazgo después de iniciar producción.'],
+    [47, false, 'La inyección HDE presenta una desviación durante el arranque. ¿Qué verificaciones ayudan a caracterizarla?', 'La presión, la temperatura y la dirección de la inyección.', 'El paso de una cadena del extractor de etiquetas.', 'La vigencia del disco de corte del taller.'],
+    [51, true, 'Una guarda presenta una anomalía durante la operación. ¿Qué información dejas para su seguimiento?', 'La guarda afectada, la condición observada y el registro de operación actualizado.', 'La lectura de un manómetro de otro equipo.', 'Únicamente el formato que se produjo.'],
+    [57, true, 'Hay que cambiar de formato. ¿Qué verificas antes de intervenir sobre el equipo?', 'La aplicación del SAM vigente que corresponde al cambio de formato.', 'Que la llenadora lleve varios minutos detenida.', 'Que el turno anterior haya usado el mismo envase.'],
+    [63, false, 'Durante un corte por botellas quedan envases que aún llegan desde la lavadora. ¿Qué coordinas?', 'La llegada y el paso de los últimos envases por la llenadora.', 'El cambio de tanque de cerveza como primera acción.', 'El color de las próximas tapillas.'],
+    [110, false, 'Se observa una fuga por la empaquetadura de la bomba HDE. ¿Qué comprobaciones orientan el diagnóstico?', 'La orientación del empaque y el ajuste de la tornillería con el responsable.', 'La alineación del sinfín y la selección de tapas.', 'La velocidad de la banda de descarga.']
   ],
   'llenadora-l7': [
     [13, true, 'El equipo ya hizo el DPA, pero cambió el alcance de la tarea. ¿Qué hace el grupo antes de actuar?',
@@ -84,6 +95,10 @@ module.exports = {
     [18, false, 'Un aviso aparece y desaparece en la pantalla de estado cuando la máquina cambia de fase. ¿Qué anotas para el diagnóstico?',
       'El mensaje exacto y el momento o fase en que apareció.', 'Solo la velocidad que tenía la máquina al iniciar el turno.', 'Únicamente si la pantalla seguía encendida.'],
     [24, false, 'Ya registraste un aviso y quieres distinguir si hay una falla activa del equipo. ¿Qué área de la interfaz utilizas?',
-      'El diagnóstico de máquina y el estado de las alarmas.', 'La calculadora del sistema.', 'El teclado de entrada de texto.']
+      'El diagnóstico de máquina y el estado de las alarmas.', 'La calculadora del sistema.', 'El teclado de entrada de texto.'],
+    [4, false, 'Dos repuestos de tulipa se parecen. ¿Qué información permite distinguirlos antes del montaje?', 'La posición y la referencia de la empaquetadura y los anillos.', 'El orden en que llegaron al almacén.', 'La alarma activa del HMI.'],
+    [5, false, 'Al terminar el montaje de la tulipa, ¿qué comprobación confirma el asentamiento y la sujeción?', 'Verificar el asiento de la tulipa y la orientación de la curva de la vincha prevista para el equipo.', 'Verificar únicamente la velocidad de salida.', 'Registrar el cambio de turno sin revisar el montaje.'],
+    [19, false, 'Necesitas pasar a otra pantalla del HMI y comprobar cuál quedó activa. ¿Qué control utilizas?', 'La barra Tab y el indicador de la tarjeta activa.', 'El selector de movimiento JOG.', 'El mando de inversión de giro.'],
+    [28, true, 'Se va a mover el equipo paso a paso y otra persona se acerca al acceso. ¿Qué debe confirmar el encargado antes del movimiento?', 'La comunicación, el acceso despejado y la coordinación del doble mando.', 'La velocidad de la última corrida de producción.', 'La referencia de las últimas tapas utilizadas.']
   ]
 };

@@ -36,9 +36,10 @@ const sessionSeconds = 12 * 60 * 60;
 const courseBankSize = 30;
 const courseExamSize = 8;
 const examSafetyCount = 4;
+const minimumSafetyCorrect = 3;
 const minimumSafetyBank = 10;
 const minimumProcedureBank = 8;
-const courseBankVersion = 4;
+const courseBankVersion = 5;
 const profiles = new Set(['colaborador', 'contratista']);
 const courseById = new Map(courses.map(course => [course.id, course]));
 const fresh = () => ({ assignments: [] });
@@ -181,7 +182,7 @@ function lessonRequirements(safety, lesson) {
 }
 
 function lessonAccess(safety, lesson, state) {
-  return { pending: [], moduleReview: false };
+  return lessonRequirements(safety, lesson).filter(id => !state.completed.includes(id));
 }
 
 function questionsForCourse(course) {
@@ -239,7 +240,14 @@ function questionsForCourse(course) {
     represented.add(question.code);
   }
   let procedures = [...selected].filter(question => !question.safety).length;
+  const chapters = new Set([...selected].map(question => question.lessonId));
+  const byChapter = [];
   for (const question of questions) {
+    if (chapters.has(question.lessonId)) continue;
+    chapters.add(question.lessonId);
+    byChapter.push(question);
+  }
+  for (const question of [...byChapter, ...questions]) {
     if (selected.size === courseBankSize) break;
     if (selected.has(question)) continue;
     if (question.safety && courseBankSize - selected.size <= minimumProcedureBank - procedures) continue;
@@ -290,7 +298,11 @@ function summary(assignment) {
   return {
     id: assignment.id, name: assignment.name, type: assignment.type === 'operario' ? 'colaborador' : assignment.type,
     shart: assignment.shart || '', identityTail: assignment.identityTail,
-    courses: assigned.map(course => ({ id: course.id, title: course.title, scope: course.scope })),
+    courses: assigned.map((course, index) => ({
+      id: course.id, title: course.title, scope: course.scope, total: course.lessons.length,
+      completed: states[index].completed.length,
+      attempts: states[index].attempts.map(({ passed }) => ({ passed }))
+    })),
     course: assigned.map(course => course.title).join(', '),
     scopes: [...new Set(assigned.map(course => course.scope))],
     scope: [...new Set(assigned.map(course => course.scope))].join(', '),
@@ -316,6 +328,8 @@ function studyView(course, includeOriginals = false, state = null) {
     safety,
     lessons: course.lessons.map(lesson => {
       const { id, title, study, code, page, reference, activity, picture } = lesson;
+      const pending = state && !state.completed.includes(id) ? lessonAccess(safety, lesson, state) : [];
+      if (pending.length) return { id, title, code, page, pending };
       return { id, title, study, code, page, reference, activity, picture: picture ? {
         description: picture.description, code: picture.code, page: picture.page,
         href: picture.href || '/capacitacion/recursos/' + course.id + '/' + id + '.jpg'
@@ -358,7 +372,7 @@ function assessmentStatus(questions) {
   const questionCount = questions.length;
   const bankComplete = questionCount === courseBankSize && uniqueQuestionCount(questions) === courseBankSize;
   const safetyCount = questions.filter(question => question.safety).length;
-  return { questionCount, bankComplete, safetyCount, examSafetyCount,
+  return { questionCount, bankComplete, safetyCount, examSafetyCount, minimumSafetyCorrect,
     ready: bankComplete && safetyCount >= minimumSafetyBank && questionCount - safetyCount >= minimumProcedureBank };
 }
 
@@ -369,6 +383,33 @@ function shuffledIndices(length) {
     [values[i], values[j]] = [values[j], values[i]];
   }
   return values;
+}
+
+function sampleSection(questions, order, safety, count) {
+  const eligible = order.filter(index => questions[index].safety === safety);
+  const selected = new Set();
+  const chapters = new Set();
+  const documents = new Set();
+  for (const index of eligible) {
+    const question = questions[index];
+    if (documents.has(question.code) || chapters.has(question.lessonId)) continue;
+    selected.add(index);
+    chapters.add(question.lessonId);
+    documents.add(question.code);
+    if (selected.size === count) return [...selected];
+  }
+  for (const index of eligible) {
+    const chapter = questions[index].lessonId;
+    if (chapters.has(chapter)) continue;
+    selected.add(index);
+    chapters.add(chapter);
+    if (selected.size === count) return [...selected];
+  }
+  for (const index of eligible) {
+    selected.add(index);
+    if (selected.size === count) break;
+  }
+  return [...selected];
 }
 
 function visibleExam(draft, questions) {
@@ -476,14 +517,16 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       const selected = draft.orders[index][input.answers[index]];
       return {
         id: lesson.id, title: lesson.title, prompt: lesson.prompt, code: lesson.code, page: lesson.page, reference: lesson.reference,
-        correct: selected === 0, selected: lesson.options[selected], expected: lesson.options[0]
+        correct: selected === 0, safety: lesson.safety, selected: lesson.options[selected], expected: lesson.options[0]
       };
     });
     const correct = answers.filter(answer => answer.correct).length;
+    const safetyCorrect = answers.filter(answer => answer.safety && answer.correct).length;
     const score = Math.round(correct * 100 / answers.length);
     const result = {
       id: draft.id, startedAt: draft.startedAt, finishedAt: date(), correct, score,
-      passed: score >= passingScore, answers
+      safetyCorrect, safetyRequired: minimumSafetyCorrect, safetyTotal: examSafetyCount,
+      passed: score >= passingScore && safetyCorrect >= minimumSafetyCorrect, answers
     };
     exam.attempts.push(result);
     exam.draft = null;
@@ -624,7 +667,10 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       if (route === 'study') {
         const lesson = course.lessons.find(item => item.id === input.id);
         if (!lesson) fail(400, 'Competencia inválida.');
-        if (!courseState.completed.includes(input.id)) courseState.completed.push(input.id);
+        if (!courseState.completed.includes(input.id)) {
+          if (lessonAccess(safety, lesson, courseState).length) fail(409, 'Completa primero los capítulos de Seguridad pendientes.');
+          courseState.completed.push(input.id);
+        }
         return courseView(assignment, courseId);
       }
       const questions = questionsForCourse(course);
@@ -647,8 +693,8 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       if (route === 'finish') return finish(courseState, questions, course.passingScore, input);
       if (!courseState.draft) {
         const shuffled = shuffledIndices(questions.length);
-        const safety = shuffled.filter(index => questions[index].safety).slice(0, examSafetyCount);
-        const procedure = shuffled.filter(index => !questions[index].safety).slice(0, courseExamSize - examSafetyCount);
+        const safety = sampleSection(questions, shuffled, true, examSafetyCount);
+        const procedure = sampleSection(questions, shuffled, false, courseExamSize - examSafetyCount);
         const questionIndexes = [...safety, ...procedure];
         courseState.draft = {
           id: randomUUID(), startedAt: date(),
@@ -677,8 +723,11 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
     if (await authorizeAdmin(request)) return true;
     const assignment = sessionAssignment(request, await store.read());
     if (!assignment || !assignedCourses(assignment).includes(courseId)) return false;
-    return courseById.has(courseId) &&
-      courseById.get(courseId).lessons.some(item => item.id === lessonId);
+    const course = courseById.get(courseId);
+    const lesson = course?.lessons.find(item => item.id === lessonId);
+    if (!lesson) return false;
+    const state = readCourseState(assignment, courseId);
+    return state.completed.includes(lessonId) || !lessonAccess(courseSafety(course), lesson, state).length;
   }
 
   async function hasSession(request) {

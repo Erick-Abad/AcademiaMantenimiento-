@@ -216,7 +216,8 @@ function evaluationPanel(course, example = false) {
     course.passingScore + '/100.</p>' +
     '<p class="' + (assessment?.bankComplete ? '' : 'training-warning') + '">' + bankStatus +
     (assessment?.ready ? ' Se presentarán 8 preguntas al azar, con ' + assessment.examSafetyCount +
-      ' de Seguridad y ' + (8 - assessment.examSafetyCount) + ' del resto del curso.' : '') + '</p>' +
+      ' de Seguridad y ' + (8 - assessment.examSafetyCount) + ' del resto del curso. Para aprobar, acierta al menos ' +
+      assessment.minimumSafetyCorrect + ' de Seguridad y alcanza el puntaje mínimo.' : '') + '</p>' +
     (example || !course.assigned ? '<p>La evaluación solo está disponible si este curso está asignado a tu código.</p>' :
       !assessment?.ready ? '<p>El curso requiere un banco de 30 preguntas para habilitar la evaluación.</p>' :
       remaining === 0 && pendingModules.length ? '<p>Confirma Seguridad en los procedimientos pendientes.</p><ul>' +
@@ -301,6 +302,11 @@ function modulePage(manual, completed, showSafety = false) {
 
 function chapterPage(manual, index, completed, origin) {
   const chapter = manual.chapters[index - 1];
+  if (chapter.pending?.length) {
+    const prerequisite = studyCourse.lessons.find(lesson => lesson.id === chapter.pending[0]);
+    return show('<section class="panel"><h1>Seguridad pendiente</h1><p>Completa los capítulos de Seguridad antes de continuar.</p>' +
+      libraryView.btn('Continuar con Seguridad', lessonHref(prerequisite, manual.code), 'primary') + '</section>');
+  }
   const read = completed?.includes(chapter.id);
   const required = requiredSafety(origin.code);
   const isSafety = required.includes(chapter.id);
@@ -437,13 +443,15 @@ function renderCourse(course) {
 
 function renderExam(exam) {
   activeExam = exam;
+  let saved = [];
+  try { saved = JSON.parse(sessionStorage.getItem('academy-exam-' + exam.id) || '[]'); } catch {}
   show('<section class="panel"><span class="eyebrow">EVALUACIÓN DEL CURSO</span><h1>' +
     safe(studyCourse.libraryTitle) + '</h1><button id="return-course" type="button">Volver al curso</button>' +
     '<form id="exam" class="training-exam">' +
     exam.questions.map((question, index) => '<fieldset data-code="' + safe(question.code) + '"><legend>' + (index + 1) + '. ' + safe(question.prompt) + '</legend>' +
       '<p class="training-question-category">' + (question.safety ? 'Seguridad' : 'Procedimiento') + '</p>' +
       question.options.map((option, position) => '<label class="radio-choice"><input type="radio" name="q' + index + '" value="' + position +
-        '" required><span>' + safe(option) + '</span></label>').join('') + '</fieldset>').join('') +
+        '" required' + (saved[index] === String(position) ? ' checked' : '') + '><span>' + safe(option) + '</span></label>').join('') + '</fieldset>').join('') +
     '<p class="feedback training-error" role="status"></p><button class="primary">Enviar evaluación</button></form></section>');
 }
 
@@ -451,6 +459,8 @@ function evaluationOutcome(attempt, heading) {
   const wrong = attempt.answers.filter(answer => !answer.correct);
   return '<' + heading + '>' + (attempt.passed ? 'Aprobado' : 'No aprobado') + '</' + heading + '><p class="score">' + attempt.score + '<small>/100</small></p>' +
     '<p>' + attempt.correct + ' de ' + attempt.answers.length + ' respuestas correctas.</p>' +
+    (attempt.safetyRequired ? '<p>Seguridad: ' + attempt.safetyCorrect + ' de ' + attempt.safetyTotal +
+      ' correctas. Mínimo para aprobar: ' + attempt.safetyRequired + '.</p>' : '') +
     (wrong.length ? '<p><strong>Temas para reforzar</strong></p><ul class="training-docs">' + wrong.map(answer => '<li><strong>' + safe(answer.title) +
       '</strong> · ' + safe(answer.expected) + ' · ' + safe(answer.code) + ' · ' + safe(answer.reference || ('p. ' + answer.page)) +
       '</li>').join('') + '</ul>' : '');
@@ -615,21 +625,23 @@ function renderDashboard() {
   const area = document.getElementById('dashboard-scope').value;
   const profile = document.getElementById('dashboard-profile').value;
   const matches = item => (!area || (item.scopes || [item.scope]).includes(area)) && (!profile || item.type === profile);
-  const assignments = adminData.assignments.filter(matches);
+  const assignments = adminData.assignments.filter(item => !profile || item.type === profile);
+  const courseAssignments = assignments.flatMap(item => item.courses.map(course => ({ ...course, openedAt: item.openedAt })))
+    .filter(item => !area || item.scope === area);
   const attempts = evaluationHistory().filter(matches);
   const states = assignmentStates.map(state => ({ ...state, count: 0 }));
   const byCourse = new Map();
-  for (const item of assignments) {
+  for (const item of courseAssignments) {
     const state = assignmentState(item);
     states[assignmentStates.indexOf(state)].count++;
-    const course = byCourse.get(item.course) || { total: 0, passed: 0 };
+    const course = byCourse.get(item.title) || { total: 0, passed: 0 };
     course.total++;
     if (state === assignmentStates[0]) course.passed++;
-    byCourse.set(item.course, course);
+    byCourse.set(item.title, course);
   }
-  const total = assignments.length;
+  const total = courseAssignments.length;
   const passed = states[0].count;
-  const finished = assignments.filter(item => item.completed === item.total).length;
+  const finished = courseAssignments.filter(item => item.completed === item.total).length;
   let boundary = 0;
   const segments = states.filter(state => state.count).map(state => {
     const start = boundary;
@@ -637,7 +649,7 @@ function renderDashboard() {
     return state.color + ' ' + (start * 100 / total) + '% ' + (boundary * 100 / total) + '%';
   });
   const metrics = [
-    ['Asignaciones', total, states.at(-1).count + ' pendientes de ingreso'],
+    ['Matrículas por curso', total, states.at(-1).count + ' pendientes de ingreso'],
     ['Cumplimiento', total ? percentage(passed, total) + '%' : '—', passed + ' de ' + total + ' con evaluación final aprobada'],
     ['Estudio completo', finished, 'Finalizaron todas las clases'],
     ['Intentos registrados', attempts.length, 'Incluye el historial de evaluaciones']
@@ -930,6 +942,11 @@ document.getElementById('leave').addEventListener('click', async event => {
 });
 
 app.addEventListener('change', event => {
+  if (event.target.matches('#exam input[type="radio"]') && activeExam) {
+    const data = new FormData(event.target.form);
+    const answers = activeExam.questions.map((_, index) => data.get('q' + index));
+    try { sessionStorage.setItem('academy-exam-' + activeExam.id, JSON.stringify(answers)); } catch {}
+  }
   if (event.target.id === 'profile-filter') showTables();
   if (event.target.id === 'history-filter') showEvaluationHistory();
   if (event.target.id === 'dashboard-scope' || event.target.id === 'dashboard-profile') renderDashboard();
@@ -1029,6 +1046,7 @@ app.addEventListener('submit', async event => {
       const result = await request('finish', {
         examId: activeExam.id, course: studyCourse.courseId, answers
       });
+      try { sessionStorage.removeItem('academy-exam-' + activeExam.id); } catch {}
       studyCourse = await request('course?curso=' + encodeURIComponent(studyCourse.courseId));
       renderResult(result);
     }

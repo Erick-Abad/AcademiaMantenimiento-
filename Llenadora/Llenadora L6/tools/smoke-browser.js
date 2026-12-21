@@ -454,13 +454,13 @@ async function main() {
     await waitFor(() => evaluate('document.querySelector("#course-evaluation")?.textContent.includes("23 capítulos pendientes")'), 'evaluación visible sin avance');
     assert(await evaluate('!document.querySelector("#start-exam")'));
     assert.equal(await evaluate('document.querySelectorAll(".module-card-evaluation a").length'), 0);
-    await go('#capitulo/GYE-ENV-SOP-217/1', '[data-study]');
-    assert(await evaluate('!!document.querySelector("[data-study]")'));
+    await go('#capitulo/GYE-ENV-SOP-217/1', '.study-page-nav, .panel');
+    await waitFor(() => evaluate('document.querySelector("h1")?.textContent === "Seguridad pendiente"'), 'bloqueo del procedimiento hasta revisar Seguridad');
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await waitFor(() => evaluate('innerWidth === 390'), 'pantalla móvil de Seguridad');
     assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
     await capture('pte-seguridad-procedimiento-movil.png');
-    for (const document of washer.documents) {
+    for (const document of [...washer.documents].sort((a, b) => Number(b.code.endsWith('LOT-209')) - Number(a.code.endsWith('LOT-209')))) {
       const chapters = washer.lessons.filter(item => item.code === document.code);
       for (const [index, chapter] of chapters.entries()) {
         const selector = '[data-study="' + chapter.id + '"]';
@@ -495,6 +495,13 @@ async function main() {
     await waitFor(() => evaluate('document.querySelectorAll("#exam fieldset").length === 8'), 'evaluación de Lavadora');
     assert.equal(await evaluate('[...document.querySelectorAll(".training-question-category")].filter(node => node.textContent === "Seguridad").length'), 4);
     assert.equal(await evaluate('[...document.querySelectorAll(".training-question-category")].filter(node => node.textContent !== "Seguridad").length'), 4);
+    const draftQuestion = await evaluate('document.querySelector("#exam legend").textContent');
+    await evaluate('document.querySelector("#exam input").click()');
+    await send('Page.reload');
+    await waitFor(() => evaluate('!!document.querySelector("#start-exam")'), 'volver a la evaluación tras recargar');
+    await evaluate('document.querySelector("#start-exam").click()');
+    await waitFor(() => evaluate('document.querySelector("#exam input")?.checked'), 'respuesta del borrador restaurada');
+    assert.equal(await evaluate('document.querySelector("#exam legend").textContent'), draftQuestion);
     const washerBank = questionsForCourse(washer);
     const expectedAnswers = washerBank.map(question => [question.code, question.prompt, question.options[0]]);
     await evaluate(`(() => {

@@ -2,7 +2,7 @@
 const safetyPlans = {
   'lavadora-l6': { first: [6, 24, 25, 26, 27, 28], checks: [], topics: [] },
   'lavadora-l1': { first: [9, 10, 11, 1], checks: [], topics: [] },
-  'pasteurizadora-l1': { first: [8, 9, 10, 1, 2, 3], checks: [], topics: [] },
+  'pasteurizadora-l1': { first: [8, 9, 10, 1, 2, 3], checks: [12, 17], topics: [] },
   'herramientas-taladro': { first: [1, 2], checks: [], topics: [7] },
   'herramientas-electricas': { first: [1], checks: [], topics: [4, 7, 8, 10] },
   'herramientas-amoladora': { first: [1], checks: [6], topics: [3, 4] },
