@@ -53,7 +53,16 @@ function scoreAttempt(input, manual) {
     if (!answer || !questions.has(answer.id) || seen.has(answer.id) ||
         !Number.isInteger(answer.option) || answer.option < 0 || answer.option > 3) return null;
     seen.add(answer.id);
-    answers.push({ id: answer.id, correct: answer.option === 0 });
+    const question = questions.get(answer.id);
+    answers.push({
+      id: answer.id,
+      correct: answer.option === 0,
+      prompt: question.prompt,
+      selected: question.options[answer.option],
+      expected: question.options[0],
+      code: question.code,
+      page: question.page
+    });
   }
   return { answers, ids: [...seen], score: answers.filter(answer => answer.correct).length * 10 };
 }

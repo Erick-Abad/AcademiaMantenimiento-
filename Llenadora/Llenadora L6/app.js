@@ -36,6 +36,92 @@ const byCode = new Map(catalog.map(manual => [manual.code, manual]));
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
+function pdfSafe(value) {
+  return String(value ?? '').replace(/[–—]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '').replace(/([\\()])/g, '\\$1');
+}
+
+function pdfLines(text, limit = 88) {
+  const words = String(text ?? '').replace(/\s+/g, ' ').trim().split(' ');
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const candidate = line ? line + ' ' + word : word;
+    if (candidate.length <= limit) line = candidate;
+    else { if (line) lines.push(line); line = word; }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function downloadEvaluationPdf(data) {
+  const pages = [];
+  let streamLines = [];
+  let y = 790;
+  const add = (text, size = 10) => {
+    if (y < 65) { pages.push(streamLines); streamLines = []; y = 790; }
+    streamLines.push('BT /F1 ' + size + ' Tf 50 ' + y + ' Td (' + pdfSafe(text) + ') Tj ET');
+    y -= size + 5;
+  };
+  add('ACADEMIA TECNICA DE ENVASADO', 16);
+  add('Documento formal de evaluacion', 12);
+  add('Curso: ' + data.course, 11);
+  add('Participante: ' + data.name, 11);
+  add('CN: ' + data.cn, 11);
+  add('Fecha: ' + timeLabel(data.date), 11);
+  add('Duracion: ' + data.seconds + ' segundos', 11);
+  add('Nota: ' + data.score + '/100', 12);
+  add('Resultado: ' + (data.score >= passingScore ? 'APROBADO' : 'NO APROBADO'), 12);
+  add('DETALLE DE RESPUESTAS', 12);
+  data.answers.forEach((answer, index) => {
+    pdfLines((index + 1) + '. ' + answer.prompt, 88).forEach(line => add(line));
+    pdfLines('Respuesta marcada: ' + (answer.selected ?? 'Sin respuesta'), 88).forEach(line => add(line));
+    pdfLines('Respuesta correcta: ' + (answer.expected ?? 'No disponible'), 88).forEach(line => add(line));
+    add('Estado: ' + (answer.correct ? 'CORRECTA' : 'INCORRECTA'));
+    add('Referencia: ' + (answer.code || '') + (answer.page ? ' - p. ' + answer.page : ''), 9);
+  });
+  if (y < 170) { pages.push(streamLines); streamLines = []; y = 790; }
+  add('FIRMAS', 12);
+  y -= 25;
+  streamLines.push('50 ' + y + ' m 250 ' + y + ' l S');
+  streamLines.push('340 ' + y + ' m 540 ' + y + ' l S');
+  streamLines.push('BT /F1 9 Tf 50 ' + (y - 14) + ' Td (Participante) Tj ET');
+  streamLines.push('BT /F1 9 Tf 340 ' + (y - 14) + ' Td (Administrador / Instructor) Tj ET');
+  pages.push(streamLines);
+
+  const objects = [];
+  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objects[2] = '<< /Type /Pages /Kids [' + pages.map((_, index) => (3 + index) + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>';
+  const fontId = 3 + pages.length;
+  pages.forEach((lines, index) => {
+    const pageId = 3 + index;
+    const streamId = fontId + 1 + index;
+    const stream = 'q\n0.2 0.2 0.2 RG 0.5 w\n' + lines.join('\n') + '\nQ';
+    objects[pageId] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ' +
+      fontId + ' 0 R >> >> /Contents ' + streamId + ' 0 R >>';
+    objects[streamId] = '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream';
+  });
+  objects[fontId] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let id = 1; id < objects.length; id++) {
+    if (!objects[id]) continue;
+    offsets[id] = pdf.length;
+    pdf += id + ' 0 obj\n' + objects[id] + '\nendobj\n';
+  }
+  const xref = pdf.length;
+  pdf += 'xref\n0 ' + objects.length + '\n0000000000 65535 f \n';
+  for (let id = 1; id < objects.length; id++) pdf += (offsets[id] || 0).toString().padStart(10, '0') + ' 00000 n \n';
+  pdf += 'trailer\n<< /Size ' + objects.length + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+  const url = URL.createObjectURL(new Blob([Uint8Array.from(pdf, char => char.charCodeAt(0) & 0xff)], { type: 'application/pdf' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'evaluacion-' + String(data.cn).toLowerCase() + '-' + new Date().toISOString().slice(0, 10) + '.pdf';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 const normalized = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const { filterSelect } = libraryView;
 const timeLabel = value => value ? new Date(value).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Guayaquil' }) : '—';
@@ -44,6 +130,8 @@ const chapterLink = (code, chapter) => '#capitulo/' + code + '/' + chapter;
 const maxQuestions = 10;
 const passingScore = 70;
 let activeExam;
+let evaluationPdfData;
+const legacyPdfRecords = new Map();
 
 function shuffled(items) {
   const result = [...items];
@@ -265,8 +353,18 @@ function gradeExam() {
   const score = scored.filter(answer => answer.correct).length * 10;
   const seconds = Math.max(0, Math.min(86400, Math.round((Date.now() - started) / 1000)));
   const submission = { ...person, code: manual.code, key, answers: choices, seconds };
-  const attempt = { ...person, code: manual.code, revision: manual.revision, key, ids, answers: scored, score, seconds, date: new Date().toISOString() };
+  const answerDetails = selected.map((question, index) => ({
+    id: question.id,
+    prompt: question.prompt,
+    correct: scored[index].correct,
+    selected: question.options[answers[index]],
+    expected: question.options[0],
+    code: manual.code,
+    page: question.page
+  }));
+  const attempt = { ...person, code: manual.code, revision: manual.revision, key, ids, answers: answerDetails, score, seconds, date: new Date().toISOString() };
   const saved = learning.record(attempt, submission);
+  evaluationPdfData = { name: person.name, cn: person.cn, course: manual.title, date: attempt.date, seconds, score, answers: answerDetails };
   const wrong = selected.filter((_, index) => !scored[index].correct);
   const chapters = [...new Set(wrong.map(question => question.chapter))];
   show('<section class="panel narrow result"><span class="eyebrow">' + esc(manual.title) + '</span><h1 class="' +
@@ -278,6 +376,7 @@ function gradeExam() {
       const pages = [...new Set(wrong.filter(question => question.chapter === chapter).map(question => question.page))];
       return '<li><a href="' + chapterLink(manual.code, chapter) + '">' + esc(item.title) + ' · p. ' + pages.join(', ') + '</a></li>';
     }).join('') + '</ul>' : '') + '<div class="actions">' + btn('Volver al manual', manualLink(manual.code)) +
+    '<button type="button" class="primary" data-download-evaluation>Descargar PDF</button>' +
     '<button class="primary" data-retry="' + manual.code + '">Realizar nueva evaluación</button></div></section>');
   const status = document.getElementById('save-status');
   status.textContent = saved.local ? 'Resultado guardado en este navegador.' : 'El navegador rechazó el guardado local.';
@@ -312,6 +411,14 @@ app.addEventListener('change', event => {
 app.addEventListener('click', async event => {
   const control = event.target.closest('button');
   if (!control) return;
+  if (control.dataset.pdfLegacy) {
+    const record = legacyPdfRecords.get(control.dataset.pdfLegacy);
+    if (record) downloadEvaluationPdf(record);
+    return;
+  }
+  if (control.hasAttribute('data-download-evaluation') && evaluationPdfData) {
+    downloadEvaluationPdf(evaluationPdfData);
+  }
   if (control.dataset.zoom) {
     const image = document.getElementById('zoomimg');
     image.src = control.dataset.zoom;

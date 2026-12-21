@@ -120,8 +120,22 @@ function renderAdminRows(filters = {}) {
     '<section class="panel"><h2>Aprobación por procedimiento</h2><p>Tasa calculada con los intentos V3 de cada procedimiento.</p>' + graph + '</section>' +
     shortTable('Avance por colaborador', ['CN', 'Nombre', 'Estudiados', 'Aprobados', 'Pendientes', 'Intentos V3', 'Mejor nota', 'Avance'], summaries) +
     shortTable('Historial de evaluaciones', ['CN', 'Nombre', 'Procedimiento', 'Revisión', 'Fecha y hora', 'Duración', 'Nota', 'Resultado', 'Origen'],
-      adminRows.map(row => tr([row.cn, row.name, row.code, row.revision || '—', timeLabel(row.date), Number.isInteger(row.seconds) ? row.seconds + ' s' : '—',
-        row.score, row.score >= 70 ? 'Aprobado' : 'No aprobado', row.historical ? 'V2' : 'V3']))) +
+      adminRows.map((row, index) => {
+        if (!row.historical) legacyPdfRecords.set('legacy-' + index, {
+          name: row.name, cn: row.cn, course: byCode.get(row.code)?.title || row.code,
+          date: row.date, seconds: row.seconds || 0, score: row.score,
+          answers: (row.answers || []).map(answer => {
+            const question = byCode.get(row.code)?.questions.find(item => item.id === answer.id);
+            return { ...answer, prompt: answer.prompt || question?.prompt, selected: answer.selected,
+              expected: answer.expected || question?.options?.[0], code: row.code, page: answer.page || question?.page };
+          })
+        });
+        const pdfButton = row.historical ? '' :
+          '<button type="button" class="btn" data-pdf-legacy="legacy-' + index + '">Descargar PDF</button>';
+        return tr([row.cn, row.name, row.code, row.revision || '—', timeLabel(row.date), Number.isInteger(row.seconds) ? row.seconds + ' s' : '—',
+          row.score, row.score >= 70 ? 'Aprobado' : 'No aprobado',
+          (row.historical ? 'V2' : 'V3') + ' ' + pdfButton]);
+      })) +
     shortTable('Preguntas con más errores', ['Procedimiento', 'Pregunta', 'P.', 'Errores', 'Respuestas', '% error'], errorRows);
 }
 

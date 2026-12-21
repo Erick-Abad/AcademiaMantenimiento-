@@ -6,6 +6,163 @@ const safe = value => String(value ?? '').replace(/[&<>"']/g, symbol => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[symbol]));
 const readableDate = value => value ? new Date(value).toLocaleString('es-EC', { timeZone: 'America/Guayaquil' }) : '—';
+function wrapPdfText(text, limit = 92) {
+  const words = String(text ?? '').replace(/\s+/g, ' ').trim().split(' ');
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const candidate = line ? line + ' ' + word : word;
+    if (candidate.length <= limit) line = candidate;
+    else {
+      if (line) lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function pdfText(value) {
+  return String(value ?? '')
+    .replace(/[–—]/g, '-')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+}
+
+function pdfEscape(value) {
+  return pdfText(value).replace(/([\\()])/g, '\\$1');
+}
+
+function createEvaluationPdf(documentData) {
+  const margin = 50;
+  const pageWidth = 595;
+  const pageHeight = 842;
+  const pages = [];
+  let lines = [];
+  let y = 790;
+
+  function addLine(text, size = 10, bold = false) {
+    if (y < 65) {
+      pages.push(lines);
+      lines = [];
+      y = 790;
+    }
+    lines.push({ text: pdfEscape(text), size, bold, y });
+    y -= size + 5;
+  }
+
+  function addSeparator() {
+    if (y < 65) {
+      pages.push(lines);
+      lines = [];
+      y = 790;
+    }
+    lines.push({ line: true, y });
+    y -= 12;
+  }
+
+  addLine('ACADEMIA TECNICA DE ENVASADO', 16, true);
+  addLine('Documento formal de evaluación', 12, true);
+  addSeparator();
+  addLine('Curso: ' + (documentData.course || '—'), 11, true);
+  addLine('Participante: ' + (documentData.name || '—'), 11);
+  addLine('Identificador/CN: ' + (documentData.identifier || '—'), 11);
+  addLine('Fecha: ' + (documentData.date || '—'), 11);
+  addLine('Duración: ' + (documentData.seconds == null ? '—' : documentData.seconds + ' segundos'), 11);
+  addLine('Nota: ' + documentData.score + '/100', 12, true);
+  addLine('Resultado: ' + (documentData.passed ? 'APROBADO' : 'NO APROBADO'), 12, true);
+  if (documentData.safetyRequired != null) {
+    addLine('Seguridad: ' + documentData.safetyCorrect + ' de ' + documentData.safetyTotal +
+      ' correctas. Mínimo: ' + documentData.safetyRequired, 10);
+  }
+  addSeparator();
+  addLine('DETALLE DE RESPUESTAS', 12, true);
+
+  (documentData.answers || []).forEach((answer, index) => {
+    for (const line of wrapPdfText((index + 1) + '. ' + (answer.prompt || 'Pregunta'), 88)) addLine(line, 10, true);
+    for (const line of wrapPdfText('Respuesta marcada: ' + (answer.selected ?? 'Sin respuesta'), 88)) addLine(line, 10);
+    for (const line of wrapPdfText('Respuesta correcta: ' + (answer.expected ?? 'No disponible'), 88)) addLine(line, 10);
+    addLine('Estado: ' + (answer.correct ? 'CORRECTA' : 'INCORRECTA'), 10, true);
+    addLine('Referencia: ' + (answer.reference || (answer.code ? answer.code + ' - p. ' + (answer.page ?? '—') : '—')), 9);
+    addSeparator();
+  });
+
+  if (y < 150) {
+    pages.push(lines);
+    lines = [];
+    y = 790;
+  }
+  addLine('FIRMAS', 12, true);
+  y -= 28;
+  lines.push({ signature: 'Participante', y });
+  y -= 35;
+  lines.push({ signature: 'Administrador / Instructor', y });
+  y -= 20;
+  addLine('Fecha de emisión: ' + readableDate(new Date().toISOString()), 9);
+  addLine('Este documento registra las respuestas entregadas en la evaluación.', 8);
+  pages.push(lines);
+
+  const objects = [];
+  const fontId = 3 + pages.length;
+  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objects[2] = '<< /Type /Pages /Kids [' + pages.map((_, index) => (3 + index) + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>';
+  pages.forEach((pageLines, index) => {
+    const pageId = 3 + index;
+    const fontRef = 3 + pages.length;
+    const streamId = fontRef + 1 + index;
+    let stream = 'q\n';
+    stream += '0.2 0.2 0.2 RG 0.5 w\n';
+    for (const item of pageLines) {
+      if (item.line) stream += '50 ' + item.y + ' m 545 ' + item.y + ' l S\n';
+      else if (item.signature) {
+        stream += '50 ' + item.y + ' m 250 ' + item.y + ' l S\n';
+        stream += '340 ' + item.y + ' m 540 ' + item.y + ' l S\n';
+        stream += 'BT /F1 9 Tf 50 ' + (item.y - 14) + ' Td (' + pdfEscape(item.signature) + ') Tj ET\n';
+        stream += 'BT /F1 9 Tf 340 ' + (item.y - 14) + ' Td (' + pdfEscape(item.signature === 'Participante' ? 'Instructor' : 'Firma') + ') Tj ET\n';
+      } else {
+        stream += 'BT /F1 ' + item.size + ' Tf ' + margin + ' ' + item.y + ' Td (' + item.text + ') Tj ET\n';
+      }
+    }
+    stream += 'Q';
+    objects[pageId] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pageWidth + ' ' + pageHeight +
+      '] /Resources << /Font << /F1 ' + fontRef + ' 0 R >> >> /Contents ' + streamId + ' 0 R >>';
+    objects[streamId] = '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream';
+  });
+  objects[fontId] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let id = 1; id < objects.length; id++) {
+    if (!objects[id]) continue;
+    offsets[id] = pdf.length;
+    pdf += id + ' 0 obj\n' + objects[id] + '\nendobj\n';
+  }
+  const xref = pdf.length;
+  const maxId = objects.length - 1;
+  pdf += 'xref\n0 ' + (maxId + 1) + '\n';
+  pdf += '0000000000 65535 f \n';
+  for (let id = 1; id <= maxId; id++) {
+    pdf += (offsets[id] || 0).toString().padStart(10, '0') + ' 00000 n \n';
+  }
+  pdf += 'trailer\n<< /Size ' + (maxId + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+  return new Blob([Uint8Array.from(pdf, char => char.charCodeAt(0) & 0xff)], { type: 'application/pdf' });
+}
+
+function downloadEvaluationPdf(data) {
+  const blob = createEvaluationPdf(data);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const cleanName = String(data.name || 'participante').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
+  link.href = url;
+  link.download = 'evaluacion-' + (cleanName || 'participante') + '-' + new Date().toISOString().slice(0, 10) + '.pdf';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 const profileLabels = { colaborador: 'Colaborador CN', contratista: 'Contratista' };
 const typeLabel = value => profileLabels[value] || 'Sin perfil';
 const profileOptions = Object.entries(profileLabels).map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('');
@@ -16,6 +173,7 @@ let adminData;
 let adminSession;
 let activeExam;
 let studyCourse;
+const evaluationPdfRecords = new Map();
 const adminPage = location.pathname === '/administracion/';
 const exampleMode = adminPage && new URLSearchParams(location.search).get('vista') === 'ejemplo';
 const libraryPage = !adminPage && location.pathname !== '/capacitacion/';
@@ -467,15 +625,47 @@ function evaluationOutcome(attempt, heading) {
 }
 
 function renderResult(attempt) {
+  evaluationPdfRecords.set('student-' + attempt.id, {
+    name: studyCourse?.name || '',
+    identifier: studyCourse?.identity || studyCourse?.identifier || '',
+    course: studyCourse?.title || studyCourse?.libraryTitle || '',
+    date: readableDate(attempt.finishedAt),
+    seconds: attempt.finishedAt && attempt.startedAt
+      ? Math.max(0, Math.round((new Date(attempt.finishedAt) - new Date(attempt.startedAt)) / 1000))
+      : undefined,
+    score: attempt.score,
+    passed: attempt.passed,
+    safetyCorrect: attempt.safetyCorrect,
+    safetyRequired: attempt.safetyRequired,
+    safetyTotal: attempt.safetyTotal,
+    answers: attempt.answers
+  });
   show('<section class="panel">' + evaluationOutcome(attempt, 'h1') +
-    '<button id="return-course" class="primary">Volver al curso</button><p class="feedback training-error" role="status"></p></section>');
+    '<div class="actions"><button type="button" class="primary" data-pdf-evaluation="student-' + safe(attempt.id) + '">Descargar PDF</button>' +
+    '<button id="return-course" class="primary">Volver al curso</button></div>' +
+    '<p class="feedback training-error" role="status"></p></section>');
 }
 
 function studentExample({ course, result }) {
+  evaluationPdfRecords.set('student-example', {
+    name: course.name || 'Persona de ejemplo',
+    identifier: '9999999299',
+    course: course.title,
+    date: readableDate(result.finishedAt),
+    seconds: result.seconds,
+    score: result.score,
+    passed: result.passed,
+    safetyCorrect: result.safetyCorrect,
+    safetyRequired: result.safetyRequired,
+    safetyTotal: result.safetyTotal,
+    answers: result.answers
+  });
   return '<section class="panel admin-view" id="view-participante"><div class="dashboard-heading"><div>' +
     '<h2>Vista del estudiante</h2><p>' + safe(course.title) + '</p></div></div><div class="example-student-grid">' +
     evaluationPanel(course, true) + '<section class="panel example-score"><h2>Resultado de la evaluación final</h2>' +
-    evaluationOutcome(result, 'h3') + '</section></div></section>';
+    evaluationOutcome(result, 'h3') +
+    '<button type="button" class="btn" data-pdf-evaluation="student-example">Descargar PDF</button>' +
+    '</section></div></section>';
 }
 
 async function adminLogin(message = '') {
@@ -820,11 +1010,26 @@ function showEvaluationHistory() {
       (search ? visible.length + ' de ' : '') + count + (count === 1 ? ' intento' : ' intentos') + '</small></summary>' +
       (visible.length ? '<ul class="evaluation-records">' + visible.map(item => {
         const passed = item.passed ?? item.score >= 70;
+        const pdfKey = 'admin-' + course.id + '-' + String(item.date || item.finishedAt || '') .replace(/[^a-z0-9]/gi, '') + '-' + visible.indexOf(item);
+        evaluationPdfRecords.set(pdfKey, {
+          name: item.name,
+          identifier: item.identifier,
+          course: item.title || course.title,
+          date: readableDate(item.date || item.finishedAt),
+          seconds: item.seconds,
+          score: item.score,
+          passed,
+          safetyCorrect: item.safetyCorrect,
+          safetyRequired: item.safetyRequired,
+          safetyTotal: item.safetyTotal,
+          answers: item.answers || []
+        });
         return '<li><div class="evaluation-record"><div><strong>' + safe(item.name) + '</strong><p>' + safe(item.identifier) +
           ' · ' + safe(item.title) + '</p><small>' + safe(readableDate(item.date)) +
           (Number.isFinite(item.seconds) ? ' · ' + item.seconds + ' s' : '') + '</small></div>' +
           '<div class="evaluation-note"><strong>' + safe(item.score) + '/100</strong><span class="' +
           (passed ? 'result-passed' : 'result-failed') + '">' + (passed ? 'Aprobado' : 'No aprobado') + '</span></div></div>' +
+          '<button type="button" class="btn" data-pdf-evaluation="' + safe(pdfKey) + '">Descargar PDF</button>' +
           attemptDetails(item.answers) + '</li>';
       }).join('') + '</ul>' : '<p class="evaluation-empty">' +
       (count ? 'Sin coincidencias para esta búsqueda.' : 'Todavía no hay evaluaciones registradas.') + '</p>') +
@@ -1073,6 +1278,12 @@ app.addEventListener('submit', async event => {
 });
 
 app.addEventListener('click', async event => {
+  const pdfButton = event.target.closest('[data-pdf-evaluation]');
+  if (pdfButton) {
+    const record = evaluationPdfRecords.get(pdfButton.dataset.pdfEvaluation);
+    if (record) downloadEvaluationPdf(record);
+    return;
+  }
   const accountToggle = event.target.closest('[data-admin-active]');
   if (accountToggle && !exampleMode) {
     accountToggle.disabled = true;
