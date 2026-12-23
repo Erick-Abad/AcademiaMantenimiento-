@@ -1,4 +1,4 @@
-﻿const assert = require('node:assert/strict');
+const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -155,42 +155,42 @@ async function main() {
     await waitFor(() => evaluate('location.pathname === "/bibliotecas/" && !!document.querySelector(\'main a[href="/herramientas/"]\')'), 'Herramientas en Bibliotecas de estudio');
     await evaluate('document.querySelector(\'main a[href="/herramientas/"]\').click()');
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 8'), 'ocho procedimientos en Herramientas');
-    await evaluate('document.querySelector(\'a.btn[href="#manual/BAQ-502762"]\').click()');
+    await evaluate('document.querySelector(\'a.btn[href="#manual/herramientas-soldadura-unidad-2"]\').click()');
     await waitFor(() => evaluate('document.querySelectorAll(".study-grid li").length >= 1'), 'clases de soldadura en Envase');
     await evaluate('document.querySelector(".procedure-panel .study-grid a")?.click() || document.querySelector(".study-grid a").click()');
-    await waitFor(() => evaluate('document.querySelector(".training-figure img")?.naturalWidth > 0'), 'figura de soldadura');
+    await waitFor(() => evaluate('!!document.querySelector(".training-practice")'), 'ejercicio sin PDF de origen');
     await evaluate('document.querySelector("[data-practice-choice=correct]").click()');
     assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /^Correcto\./);
     await send('Page.navigate', { url: base + 'herramientas/' });
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 8'), 'biblioteca de Herramientas');
-    await evaluate('document.querySelector(\'a.btn[href="#manual/CMT-501266"]\').click()');
+    await evaluate('document.querySelector(\'a.btn[href="#manual/herramientas-fresadora-unidad-2"]\').click()');
     await waitFor(() => evaluate('document.querySelectorAll(".study-grid li").length >= 1'), 'verificaciones de fresadora');
     await evaluate('document.querySelector(".study-grid a").click()');
-    await waitFor(() => evaluate('document.querySelector(".training-figure img")?.naturalWidth > 0'), 'figura de fresadora');
+    await waitFor(() => evaluate('!!document.querySelector(".training-practice")'), 'ejercicio sin PDF de origen');
     await evaluate('document.querySelector("[data-practice-choice=correct]").click()');
     assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /^Correcto\./);
     await send('Page.navigate', { url: base + 'herramientas/' });
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 8'), 'biblioteca de Herramientas');
-    await evaluate('document.querySelector(\'a.btn[href="#manual/BDR-500730"]\').click()');
+    await evaluate('document.querySelector(\'a.btn[href="#manual/herramientas-amoladora-unidad-2"]\').click()');
     await waitFor(() => evaluate('document.querySelectorAll(".study-grid li").length >= 1'), 'capítulos de la guía visual de amoladora');
     await evaluate('document.querySelector(".study-grid a").click()');
-    await waitFor(() => evaluate('document.querySelector(".training-figure img")?.naturalWidth > 0'), 'figura de la guía visual de amoladora');
+    await waitFor(() => evaluate('!!document.querySelector(".training-practice")'), 'ejercicio sin PDF de origen');
     await evaluate('document.querySelector("[data-practice-choice=correct]").click()');
     assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /^Correcto\./);
     await send('Page.navigate', { url: base + 'herramientas/' });
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 8'), 'biblioteca de Herramientas');
-    await evaluate('document.querySelector(\'a.btn[href="#manual/BUC-501037"]\').click()');
+    await evaluate('document.querySelector(\'a.btn[href="#manual/herramientas-electricas-unidad-1"]\').click()');
     await waitFor(() => evaluate('document.querySelectorAll(".study-grid li").length >= 1'), 'capítulos del SWI de herramientas eléctricas');
     await evaluate('document.querySelector(".study-grid a").click()');
-    await waitFor(() => evaluate('document.querySelector(".training-figure img")?.naturalWidth > 0'), 'figura del SWI de herramientas eléctricas');
+    await waitFor(() => evaluate('!!document.querySelector(".training-practice")'), 'ejercicio sin PDF de origen');
     await evaluate('document.querySelector("[data-practice-choice=correct]").click()');
     assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /^Correcto\./);
     await send('Page.navigate', { url: base + 'herramientas/taladro/' });
-    await waitFor(() => evaluate('document.querySelector(".manual-card")?.textContent.includes("MEX-506191")'), 'procedimiento del taladro');
+    await waitFor(() => evaluate('document.querySelector(".manual-card")?.textContent.includes("taladro")'), 'procedimiento del taladro');
     await evaluate('document.querySelector(".manual-card .btn").click()');
     await waitFor(() => evaluate('document.querySelectorAll(".study-grid li").length >= 1'), 'capítulos del taladro');
     await evaluate('document.querySelector(".study-grid a").click()');
-    await waitFor(() => evaluate('document.querySelector(".training-figure img")?.naturalWidth > 0'), 'figura del taladro');
+    await waitFor(() => evaluate('!!document.querySelector(".training-practice")'), 'ejercicio sin PDF de origen');
     await evaluate('document.querySelector("[data-practice-choice=correct]").click()');
     assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /^Correcto\./);
     assert(await evaluate('!Array.from(document.links).some(link => link.pathname.endsWith(".pdf"))'));
@@ -201,14 +201,14 @@ async function main() {
     await waitFor(() => evaluate('document.querySelectorAll(".study-grid li").length >= 1'), 'capítulos de Pasteurizadora');
     await evaluate('document.querySelector(\'a[href="#seguridad/GYE-ENV-SWI-1013"]\').click()');
     await waitFor(() => evaluate('document.querySelectorAll("#course-safety .study-grid a").length >= 1'), 'Seguridad dentro de la inspección');
-    assert(await evaluate('document.querySelector(\'#course-safety a[href*="GYE-ENV-SWI-1013.pdf"]\')?.target === "_blank"'));
+    assert(await evaluate('!Array.from(document.links).some(link => link.pathname.endsWith(".pdf"))'));
     await captureLibrary('pte-qa-seguridad-pasteurizadora.png');
     await evaluate('document.querySelector("#course-safety .study-grid a").click()');
-    await waitFor(() => evaluate('document.querySelector(".study-source")?.textContent.includes("Cervecería de Boyacá")'), 'LOTOTO con planta identificada');
+    await waitFor(() => evaluate('!!document.querySelector("[data-scenario-step]")'), 'Seguridad local de Pasteurizadora');
     assert(await evaluate('document.querySelector(".study-page-nav a").getAttribute("href") === "#seguridad/GYE-ENV-SWI-1013"'));
     const activeCase = '[data-scenario-step]:not([hidden])';
     await evaluate(`document.querySelector('${activeCase} [data-scenario-choice="incorrect"]').click()`);
-    assert(await evaluate(`document.querySelector('${activeCase} [role="status"]').textContent.includes("no identifica")`));
+    assert(await evaluate(`document.querySelector('${activeCase} [role="status"]').textContent.startsWith("Vuelve a intentarlo.")`));
     assert(await evaluate(`document.querySelector('${activeCase} [data-scenario-next]').disabled`));
     for (let i = 0; i < 2; i++) {
       await evaluate(`document.querySelector('${activeCase} [data-scenario-choice="correct"]').click()`);
@@ -221,11 +221,11 @@ async function main() {
     await evaluate('Array.from(document.querySelectorAll("main a")).find(link => link.pathname === "/lavadora/").click()');
     await waitFor(() => evaluate('document.querySelectorAll(".manual-card").length === 10'), '10 procedimientos de Lavadora');
     assert(await evaluate('!document.querySelector("#enter") && !document.querySelector("#start-exam")'));
-    assert.equal(await evaluate('document.querySelectorAll("#library-filters select").length'), 4);
+    assert.equal(await evaluate('document.querySelectorAll("#library-filters select").length'), 3);
     await captureLibrary('pte-qa-lavadora.png');
     await evaluate(`(() => {
       const input = document.querySelector('[name=search]');
-      input.value = 'lot-209';
+      input.value = 'SAM y LOTOTO';
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     assert.equal(await evaluate('document.querySelectorAll(".manual-card").length'), 1);
@@ -269,7 +269,7 @@ async function main() {
     await evaluate('document.querySelector("#assign").elements.namedItem("courses").options[0].selected = true');
     await evaluate('document.querySelector("#assign").elements.namedItem("courses").dispatchEvent(new Event("change", { bubbles: true }))');
     assert.equal(await evaluate('document.querySelector("#assign").elements.courses.selectedOptions[0].value'), 'lavadora-l6');
-    assert.equal(await evaluate('document.querySelector("#assignment-preview li").textContent.includes("10 PDF · 23 capítulos")'), true);
+    assert.equal(await evaluate('document.querySelector("#assignment-preview li").textContent.includes("23 capítulos")'), true);
     await evaluate('document.querySelector("#assign").elements.type.value = "colaborador"');
     await evaluate('document.querySelector("#assign").elements.type.dispatchEvent(new Event("change", { bubbles: true }))');
     assert(await evaluate('!document.getElementById("assignment-shart").hidden && document.querySelector("#assign").elements.shart.required'));
@@ -454,7 +454,7 @@ async function main() {
     await waitFor(() => evaluate('document.querySelector("#course-evaluation")?.textContent.includes("23 capítulos pendientes")'), 'evaluación visible sin avance');
     assert(await evaluate('!document.querySelector("#start-exam")'));
     assert.equal(await evaluate('document.querySelectorAll(".module-card-evaluation a").length'), 0);
-    await go('#capitulo/GYE-ENV-SOP-217/1', '.study-page-nav, .panel');
+    await go('#capitulo/lavadora-l6-unidad-2/1', '.study-page-nav, .panel');
     await waitFor(() => evaluate('document.querySelector("h1")?.textContent === "Seguridad pendiente"'), 'bloqueo del procedimiento hasta revisar Seguridad');
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await waitFor(() => evaluate('innerWidth === 390'), 'pantalla móvil de Seguridad');
@@ -464,7 +464,7 @@ async function main() {
       const chapters = washer.lessons.filter(item => item.code === document.code);
       for (const [index, chapter] of chapters.entries()) {
         const selector = '[data-study="' + chapter.id + '"]';
-        await go('#capitulo/' + document.code + '/' + (index + 1), selector);
+        await go('#capitulo/lavadora-l6-unidad-' + (washer.documents.indexOf(document) + 1) + '/' + (index + 1), selector);
         assert(await evaluate('!Array.from(document.links).some(link => link.href.includes("/capacitacion/documentos/"))'));
         if (chapter.reference && chapter.picture) {
           await evaluate('document.querySelector(".training-figure img").scrollIntoView()');
@@ -503,13 +503,13 @@ async function main() {
     await waitFor(() => evaluate('document.querySelector("#exam input")?.checked'), 'respuesta del borrador restaurada');
     assert.equal(await evaluate('document.querySelector("#exam legend").textContent'), draftQuestion);
     const washerBank = questionsForCourse(washer);
-    const expectedAnswers = washerBank.map(question => [question.code, question.prompt, question.options[0]]);
+    const expectedAnswers = washerBank.map(question => [question.prompt, question.options[0]]);
     await evaluate(`(() => {
       const form = document.querySelector('#exam');
       const answers = ${JSON.stringify(expectedAnswers)};
       [...form.querySelectorAll('fieldset')].forEach((question, index) => {
-        const code = question.dataset.code;
-        const answer = answers.find(([source, prompt]) => source === code && prompt === question.querySelector('legend').textContent.slice(3))?.[2];
+
+        const answer = answers.find(([prompt]) => prompt === question.querySelector('legend').textContent.slice(3))?.[1];
         const option = [...question.querySelectorAll('label')].find(label => label.textContent === answer);
         option.querySelector('input').checked = true;
       });

@@ -63,7 +63,7 @@ const chapters = [
     title: 'Autorización y permisos para trabajo en caliente',
     points: [
       'Comprueba la competencia técnica del personal y las autorizaciones aplicables antes de intervenir.',
-      'El SWI de Barranquilla contempla permiso de trabajo, identificación de peligros, DPA y certificado de apoyo para trabajo en caliente.',
+      'Antes de soldar, confirma que el permiso de trabajo en caliente y sus controles cubran los peligros identificados.',
       'Confirma que los documentos estén completos y firmados y que la inspección de equipos y herramientas esté registrada.'
     ],
     practice: ['El permiso se preparó, pero falta firmar el certificado de trabajo en caliente. ¿Qué haces?',
@@ -138,7 +138,7 @@ module.exports = [{
   scope: 'Herramientas',
   title: 'Aplicación segura de soldadura',
   sourceLine: 'Sin línea específica',
-  sourceContext: 'Las fuentes pertenecen a Cebadas y Maltas y Barranquilla. Usa los permisos y procedimientos aplicables a tu planta.',
+
   description: 'Preparación, controles de riesgo y cierre de trabajos con TIG y electrodo revestido.',
   notice: 'Confirma el permiso de trabajo en caliente, los controles eléctricos y las condiciones de tu planta con el personal responsable antes de soldar.',
   passingScore: 70,

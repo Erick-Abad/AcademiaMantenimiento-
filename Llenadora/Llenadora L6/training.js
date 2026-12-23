@@ -15,7 +15,16 @@ const toolCourses = [
   ...require('../../Herramientas/Amoladora/curso'),
   ...require('../../Herramientas/Fresadora/curso'),
   ...require('../../Herramientas/Soldadura/curso')
-];
+].map(course => {
+  const units = new Map(course.documents.map((document, index) => [document.code, course.id + '-unidad-' + (index + 1)]));
+  return {
+    ...course,
+    documents: course.documents.map(({ code, title, machine, category, objective }) => ({
+      code: units.get(code), title, machine, category, objective, lines: [], pages: 0
+    })),
+    lessons: course.lessons.map(({ code, ...lesson }) => ({ ...lesson, code: units.get(code), picture: null }))
+  };
+});
 const courses = [
   ...require('../../Lavadora/L6/curso'),
   ...require('../../Lavadora/L1/curso'),
@@ -39,11 +48,33 @@ const examSafetyCount = 4;
 const minimumSafetyCorrect = 3;
 const minimumSafetyBank = 10;
 const minimumProcedureBank = 8;
-const courseBankVersion = 5;
+const courseBankVersion = 6;
 const profiles = new Set(['colaborador', 'contratista']);
 const courseById = new Map(courses.map(course => [course.id, course]));
 const fresh = () => ({ assignments: [] });
 const dummyIdentitySalt = randomBytes(16).toString('hex');
+const sourceCode = /\b(?:[A-Z]{2,5}(?:\s*-\s*[A-Z]{2,5}){0,4}\s*-\s*\d+[A-Z0-9]*|(?:LOT|SWI|SOP|ATO)\s*[-–]\s*\d+)\b/gi;
+const foreignSource = /\b(?:Boyac[aá]|M[eé]xico|Bucaramanga|Barranquilla|Tuxtepec|Torre[oó]n|Dante Robino|Cebadas y Maltas|Colombia|Argentina)\b/i;
+const documentRecall = /\b(?:c[oó]digo (?:del|de la) (?:documento|ficha|cartilla|procedimiento)|qu[eé] documento se cita|qu[eé] revisi[oó]n (?:figura|aparece)|qu[eé] p[aá]gina)\b/i;
+const cleanText = value => typeof value === 'string'
+  ? value.replace(sourceCode, '').replace(/\s{2,}/g, ' ').trim() : value;
+
+function historicalText(value) {
+  if (typeof value !== 'string') return value;
+  if (foreignSource.test(value)) return 'Contenido retirado de la academia';
+  return cleanText(value) || 'Referencia reservada';
+}
+
+function cleanAttempt(attempt) {
+  return { ...attempt, answers: (attempt.answers || []).map(({ code, page, reference, id, ...answer }) => ({
+    ...answer, title: historicalText(answer.title), prompt: historicalText(answer.prompt),
+    selected: historicalText(answer.selected), expected: historicalText(answer.expected)
+  })) };
+}
+
+function unitCode(course, code) {
+  return course.id + '-unidad-' + (course.documents.findIndex(item => item.code === code) + 1);
+}
 const catalog = courses.map(({ id, title, scope, lessons, documents }) => ({
   id, title, scope, lessons: lessons.length, documents: documents.length
 }));
@@ -60,8 +91,9 @@ const teaching = courses.map(course => ({
     id, code, page, reference, title, study, prompt, answer: options?.[0]
   })),
   safety: courseSafety(course),
-  questionBank: questionsForCourse(course).map(({ prompt, options, code, page, reference, safety }) => ({
-    prompt, answer: options[0], code, page, reference, safety
+  questionBank: questionsForCourse(course).map(({ prompt, options, code, page, reference, safety, lessonId }) => ({
+    prompt, answer: options[0], code, page, reference, safety,
+    title: cleanText(course.lessons.find(lesson => lesson.id === lessonId)?.title)
   }))
 }));
 const date = () => new Date().toISOString();
@@ -219,7 +251,8 @@ function questionsForCourse(course) {
       const safety = question.explicitSafety ?? ((!course.moduleQuestionBanks && safetyLessons.has(question.lessonId)) ||
         (Boolean(course.moduleQuestionBanks) &&
           /\b(?:DPA|EPP|SAM|LOTOTO|bloqueo|aislamiento|guardas?|seguridad|riesgos?|peligros?|inseguras?|habilitadas|autorizar el acceso|cartilla corresponde a la envasadora)\b/i.test(question.prompt)));
-      questions.push({ ...question, safety });
+      if ([question.prompt, ...question.options].every(text => text.search(sourceCode) < 0 && !foreignSource.test(text)) &&
+          !documentRecall.test(question.prompt)) questions.push({ ...question, safety });
       remaining.push(bank);
     }
   }
@@ -310,11 +343,11 @@ function summary(assignment) {
     total: assigned.reduce((sum, course) => sum + course.lessons.length, 0),
     createdAt: assignment.createdAt, openedAt: assignment.openedAt,
     attempts: assigned.flatMap((course, index) => states[index].attempts.map(attempt => ({
-      ...attempt, courseId: course.id, courseTitle: course.title, courseScope: course.scope
+      ...cleanAttempt(attempt), courseId: course.id, courseTitle: course.title, courseScope: course.scope
     }))),
     moduleAttempts: assigned.flatMap((course, index) => course.documents.flatMap(({ code, title }) =>
       (states[index].moduleExams?.[code]?.attempts || []).map(attempt => ({
-        ...attempt, courseId: course.id, courseTitle: course.title, courseScope: course.scope, moduleTitle: title
+        ...cleanAttempt(attempt), courseId: course.id, courseTitle: course.title, courseScope: course.scope, moduleTitle: cleanText(title)
       }))
     ))
   };
@@ -322,24 +355,34 @@ function summary(assignment) {
 
 function studyView(course, includeOriginals = false, state = null) {
   const safety = courseSafety(course);
+  const identify = code => includeOriginals ? code : unitCode(course, code);
+  const visibleSafety = {
+    first: safety.first,
+    modules: Object.fromEntries(Object.entries(safety.modules).map(([code, ids]) => [identify(code), ids])),
+    withoutSpecificSafety: safety.withoutSpecificSafety.map(identify)
+  };
   return {
     title: course.title, libraryTitle: course.libraryTitle, libraryPath: course.libraryPath, sourceLine: course.sourceLine,
-    description: course.description, notice: course.notice, passingScore: course.passingScore,
-    safety,
+    description: cleanText(course.description), notice: cleanText(course.notice), passingScore: course.passingScore,
+    safety: visibleSafety,
     lessons: course.lessons.map(lesson => {
       const { id, title, study, code, page, reference, activity, picture } = lesson;
       const pending = state && !state.completed.includes(id) ? lessonAccess(safety, lesson, state) : [];
-      if (pending.length) return { id, title, code, page, pending };
-      return { id, title, study, code, page, reference, activity, picture: picture ? {
-        description: picture.description, code: picture.code, page: picture.page,
+      if (pending.length) return { id, title: cleanText(title), code: identify(code), pending };
+      return { id, title: cleanText(title), study: cleanText(study), code: identify(code),
+        ...(includeOriginals && { page, reference }),
+        activity: activity && JSON.parse(JSON.stringify(activity), (_, value) => cleanText(value)), picture: picture ? {
+        description: cleanText(picture.description), ...(includeOriginals && { code: picture.code, page: picture.page }),
         href: picture.href || '/capacitacion/recursos/' + course.id + '/' + id + '.jpg'
       } : null };
     }),
-    documents: course.documents.map(({ sha256, filename, url, ...document }) => ({
-      ...document,
-      ...(includeOriginals && { pdfHref: filename
-        ? '/capacitacion/documentos/' + encodeURIComponent(document.code) + '.pdf?curso=' + encodeURIComponent(course.id)
-        : url })
+    documents: course.documents.map(({ code, title, objective, machine, category, lines, embeddedSafety, pages, revision, origin, filename, url }) => ({
+      code: identify(code), title: cleanText(title), objective: cleanText(objective), machine, category, lines, embeddedSafety,
+      ...(includeOriginals && {
+        pages, revision, origin, pdfHref: filename
+          ? '/capacitacion/documentos/' + encodeURIComponent(code) + '.pdf?curso=' + encodeURIComponent(course.id)
+          : url
+      })
     }))
   };
 }
@@ -354,7 +397,7 @@ function courseView(assignment, courseId = assignment.course) {
     ...studyView(course, false, state),
     courseId,
     name: assignment.name, type: assignment.type, completed: state.completed,
-    reviewedModules: state.reviewedModules || [],
+    reviewedModules: (state.reviewedModules || []).filter(code => course.documents.some(document => document.code === code)).map(code => unitCode(course, code)),
     assigned: assigned.includes(courseId),
     assignedCourses: assigned.map(id => {
       const item = courseById.get(id);
@@ -419,7 +462,7 @@ function visibleExam(draft, questions) {
   return {
     id: draft.id, startedAt: draft.startedAt,
     questions: selectedQuestions.map((lesson, index) => ({
-      title: lesson.title, prompt: lesson.prompt, code: lesson.code, page: lesson.page, safety: lesson.safety,
+      title: cleanText(lesson.title), prompt: lesson.prompt, safety: lesson.safety,
       options: draft.orders[index].map(option => lesson.options[option])
     }))
   };
@@ -656,12 +699,13 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
       const courseState = writableCourseState(assignment, courseId);
       const safety = courseSafety(course);
       if (route === 'review-security') {
-        if (!safety.withoutSpecificSafety.includes(input.code)) fail(400, 'El procedimiento requiere revisar sus capítulos de Seguridad.');
+        const code = safety.withoutSpecificSafety.find(value => value === input.code || unitCode(course, value) === input.code);
+        if (!code) fail(400, 'El procedimiento requiere revisar sus capítulos de Seguridad.');
         if (!safety.first.every(id => courseState.completed.includes(id))) {
           fail(409, 'Completa primero los capítulos iniciales de Seguridad.');
         }
         courseState.reviewedModules ||= [];
-        if (!courseState.reviewedModules.includes(input.code)) courseState.reviewedModules.push(input.code);
+        if (!courseState.reviewedModules.includes(code)) courseState.reviewedModules.push(code);
         return courseView(assignment, courseId);
       }
       if (route === 'study') {
@@ -690,7 +734,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
            courseState.draft.orders?.length !== courseExamSize)) {
         courseState.draft = null;
       }
-      if (route === 'finish') return finish(courseState, questions, course.passingScore, input);
+      if (route === 'finish') return cleanAttempt(finish(courseState, questions, course.passingScore, input));
       if (!courseState.draft) {
         const shuffled = shuffledIndices(questions.length);
         const safety = sampleSection(questions, shuffled, true, examSafetyCount);
@@ -714,7 +758,7 @@ function createTraining(directory, { readJsonBody, sendJson, readHistory, author
     const candidates = courseId && courseById.has(courseId) ? [courseById.get(courseId)] : courses;
     for (const course of candidates) {
       const document = course.documents.find(item => item.code === code);
-      if (document) return path.join(privateDocuments, course.directory, 'documentos', document.filename);
+      if (document?.filename) return path.join(privateDocuments, course.directory, 'documentos', document.filename);
     }
     fail(404, 'Documento no disponible.');
   }

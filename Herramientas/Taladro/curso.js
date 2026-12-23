@@ -128,9 +128,9 @@ module.exports = [{
   scope: 'Herramientas',
   title: 'Uso seguro del taladro de mano e inalámbrico',
   sourceLine: 'Sin línea específica',
-  sourceContext: 'El procedimiento de referencia pertenece a Mexico Plant.',
+
   description: 'Capacitación sobre el uso seguro de herramientas de mantenimiento.',
-  notice: 'El procedimiento de referencia pertenece a Mexico Plant. Antes de usar el equipo, verifica el procedimiento aplicable en tu planta y el manual del modelo.',
+  notice: 'Verifica tu autorización, el estado del taladro y la compatibilidad de los accesorios antes de usar el equipo.',
   passingScore: 70,
   documents: [source],
   lessons: chapters.map(({ page, figurePage = page, figure, title, points, practice, feedback, exam }, index) => ({

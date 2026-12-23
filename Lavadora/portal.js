@@ -35,117 +35,117 @@ function pdfEscape(value) {
 }
 
 function createEvaluationPdf(documentData) {
-  const margin = 50;
-  const pageWidth = 595;
-  const pageHeight = 842;
+  const width = 595, height = 842, left = 48, right = 547;
+  const colors = { ink: '0.09 0.17 0.21', muted: '0.28 0.37 0.42', teal: '0.04 0.36 0.32',
+    pale: '0.92 0.97 0.95', border: '0.80 0.87 0.86', white: '1 1 1', red: '0.62 0.21 0.16' };
   const pages = [];
-  let lines = [];
-  let y = 790;
-
-  function addLine(text, size = 10, bold = false) {
-    if (y < 65) {
-      pages.push(lines);
-      lines = [];
-      y = 790;
+  let y, current;
+  const drawText = (text, x, baseline, size, { bold = false, color = colors.ink } = {}) =>
+    current.push(color + ' rg BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf ' + x + ' ' + baseline +
+      ' Td (' + pdfEscape(text) + ') Tj ET');
+  const rect = (x, bottom, w, h, color) => current.push(color + ' rg ' + x + ' ' + bottom + ' ' + w + ' ' + h + ' re f');
+  const rule = (x1, x2, baseline) => current.push(colors.border + ' RG 0.7 w ' + x1 + ' ' + baseline + ' m ' + x2 + ' ' + baseline + ' l S');
+  const badContent = /\b(?:BOYAC[AÁ]|M[EÉ]XICO|BUCARAMANGA|BARRANQUILLA|TUXTEPEC|TORRE[OÓ]N|DANTE ROBINO|CEBADAS Y MALTAS|COLOMBIA|ARGENTINA)\b/i;
+  const internalCode = /\b(?:[A-Z]{2,5}(?:\s*-\s*[A-Z]{2,5}){0,4}\s*-\s*\d+[A-Z0-9]*|(?:LOT|SWI|SOP|ATO)\s*[-–]\s*\d+)\b/gi;
+  const answerText = (value, fallback) => {
+    if (!value) return fallback;
+    if (badContent.test(value)) return 'Contenido retirado de la academia';
+    return value.replace(internalCode, '').replace(/\s{2,}/g, ' ').trim() || 'Referencia reservada';
+  };
+  const lines = (value, limit) => wrapPdfText(value, limit);
+  function startPage() {
+    current = [];
+    pages.push(current);
+    rect(0, 751, width, 91, colors.teal);
+    drawText('ACADEMIA TÉCNICA DE ENVASADO', left, 805, 10, { bold: true, color: colors.white });
+    drawText('Resultado de evaluación', left, 773, 23, { bold: true, color: colors.white });
+    y = 721;
+  }
+  function textLines(values, size, options = {}) {
+    for (const line of values) {
+      drawText(line, left, y, size, options);
+      y -= size + 4;
     }
-    lines.push({ text: pdfEscape(text), size, bold, y });
-    y -= size + 5;
+  }
+  function pageSpace(needed) {
+    if (y - needed < 63) {
+      startPage();
+      drawText('DETALLE DE RESPUESTAS', left, y, 11, { bold: true, color: colors.teal });
+      y -= 26;
+    }
   }
 
-  function addSeparator() {
-    if (y < 65) {
-      pages.push(lines);
-      lines = [];
-      y = 790;
-    }
-    lines.push({ line: true, y });
-    y -= 12;
-  }
-
-  addLine('ACADEMIA TECNICA DE ENVASADO', 16, true);
-  addLine('Documento formal de evaluación', 12, true);
-  addSeparator();
-  addLine('Curso: ' + (documentData.course || '—'), 11, true);
-  addLine('Participante: ' + (documentData.name || '—'), 11);
-  addLine('Identificador/CN: ' + (documentData.identifier || '—'), 11);
-  addLine('Fecha: ' + (documentData.date || '—'), 11);
-  addLine('Duración: ' + (documentData.seconds == null ? '—' : documentData.seconds + ' segundos'), 11);
-  addLine('Nota: ' + documentData.score + '/100', 12, true);
-  addLine('Resultado: ' + (documentData.passed ? 'APROBADO' : 'NO APROBADO'), 12, true);
+  startPage();
+  textLines(lines(answerText(documentData.course, 'Curso'), 60), 15, { bold: true });
+  textLines(lines('Participante: ' + (documentData.name || 'Sin dato'), 88), 11);
+  if (documentData.identifier) textLines(lines('Identificador: ' + documentData.identifier, 88), 10);
+  textLines(lines('Fecha: ' + (documentData.date || 'Sin dato') +
+    (Number.isFinite(documentData.seconds) ? '   |   Duración: ' + documentData.seconds + ' s' : ''), 88), 10, { color: colors.muted });
+  y -= 5;
+  rect(left, y - 53, right - left, 60, colors.pale);
+  drawText(String(documentData.score ?? '—') + '/100', left + 14, y - 17, 19, { bold: true });
+  drawText(documentData.passed ? 'APROBADO' : 'NO APROBADO', left + 135, y - 15, 11,
+    { bold: true, color: documentData.passed ? colors.teal : colors.red });
   if (documentData.safetyRequired != null) {
-    addLine('Seguridad: ' + documentData.safetyCorrect + ' de ' + documentData.safetyTotal +
-      ' correctas. Mínimo: ' + documentData.safetyRequired, 10);
+    drawText('Seguridad: ' + documentData.safetyCorrect + ' de ' + documentData.safetyTotal +
+      ' correctas. Mínimo: ' + documentData.safetyRequired, left + 135, y - 34, 10, { color: colors.muted });
   }
-  addSeparator();
-  addLine('DETALLE DE RESPUESTAS', 12, true);
-
-  (documentData.answers || []).forEach((answer, index) => {
-    for (const line of wrapPdfText((index + 1) + '. ' + (answer.prompt || 'Pregunta'), 88)) addLine(line, 10, true);
-    for (const line of wrapPdfText('Respuesta marcada: ' + (answer.selected ?? 'Sin respuesta'), 88)) addLine(line, 10);
-    for (const line of wrapPdfText('Respuesta correcta: ' + (answer.expected ?? 'No disponible'), 88)) addLine(line, 10);
-    addLine('Estado: ' + (answer.correct ? 'CORRECTA' : 'INCORRECTA'), 10, true);
-    addLine('Referencia: ' + (answer.reference || (answer.code ? answer.code + ' - p. ' + (answer.page ?? '—') : '—')), 9);
-    addSeparator();
+  y -= 83;
+  textLines(['DETALLE DE RESPUESTAS'], 11, { bold: true, color: colors.teal });
+  y -= 8;
+  const answers = documentData.answers || [];
+  if (!answers.length) textLines(['El registro histórico no conserva el detalle de este intento.'], 11);
+  answers.forEach((answer, index) => {
+    const question = lines((index + 1) + '. ' + answerText(answer.prompt, 'Pregunta'), 79);
+    const chosen = lines('Respuesta marcada: ' + answerText(answer.selected, 'Sin respuesta registrada'), 85);
+    const expected = lines('Respuesta correcta: ' + answerText(answer.expected, 'Sin respuesta registrada'), 85);
+    pageSpace(39 + question.length * 15 + (chosen.length + expected.length) * 14);
+    const category = typeof answer.safety === 'boolean' ? (answer.safety ? 'Seguridad  |  ' : 'Procedimiento  |  ') : '';
+    textLines([category + (answer.correct ? 'Correcta' : 'Incorrecta')], 10, { bold: true, color: answer.correct ? colors.teal : colors.red });
+    textLines(question, 11, { bold: true });
+    textLines(chosen, 10);
+    textLines(expected, 10, { color: colors.teal });
+    y -= 3;
+    rule(left, right, y);
+    y -= 16;
   });
 
-  if (y < 150) {
-    pages.push(lines);
-    lines = [];
-    y = 790;
-  }
-  addLine('FIRMAS', 12, true);
-  y -= 28;
-  lines.push({ signature: 'Participante', y });
-  y -= 35;
-  lines.push({ signature: 'Administrador / Instructor', y });
-  y -= 20;
-  addLine('Fecha de emisión: ' + readableDate(new Date().toISOString()), 9);
-  addLine('Este documento registra las respuestas entregadas en la evaluación.', 8);
-  pages.push(lines);
+  pageSpace(113);
+  textLines(['FIRMAS'], 11, { bold: true, color: colors.teal });
+  y -= 33;
+  rule(left, left + 220, y);
+  rule(right - 220, right, y);
+  drawText('Participante', left, y - 16, 10);
+  drawText('Administrador o instructor', right - 220, y - 16, 10);
+  drawText('Emitido el ' + readableDate(new Date().toISOString()), left, y - 42, 9, { color: colors.muted });
 
   const objects = [];
-  const fontId = 3 + pages.length;
+  const font = 3 + pages.length;
   objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
   objects[2] = '<< /Type /Pages /Kids [' + pages.map((_, index) => (3 + index) + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>';
-  pages.forEach((pageLines, index) => {
-    const pageId = 3 + index;
-    const fontRef = 3 + pages.length;
-    const streamId = fontRef + 1 + index;
-    let stream = 'q\n';
-    stream += '0.2 0.2 0.2 RG 0.5 w\n';
-    for (const item of pageLines) {
-      if (item.line) stream += '50 ' + item.y + ' m 545 ' + item.y + ' l S\n';
-      else if (item.signature) {
-        stream += '50 ' + item.y + ' m 250 ' + item.y + ' l S\n';
-        stream += '340 ' + item.y + ' m 540 ' + item.y + ' l S\n';
-        stream += 'BT /F1 9 Tf 50 ' + (item.y - 14) + ' Td (' + pdfEscape(item.signature) + ') Tj ET\n';
-        stream += 'BT /F1 9 Tf 340 ' + (item.y - 14) + ' Td (' + pdfEscape(item.signature === 'Participante' ? 'Instructor' : 'Firma') + ') Tj ET\n';
-      } else {
-        stream += 'BT /F1 ' + item.size + ' Tf ' + margin + ' ' + item.y + ' Td (' + item.text + ') Tj ET\n';
-      }
-    }
-    stream += 'Q';
-    objects[pageId] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pageWidth + ' ' + pageHeight +
-      '] /Resources << /Font << /F1 ' + fontRef + ' 0 R >> >> /Contents ' + streamId + ' 0 R >>';
+  objects[font] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  objects[font + 1] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  pages.forEach((page, index) => {
+    current = page;
+    rule(left, right, 43);
+    drawText('Academia Técnica de Envasado', left, 27, 9, { color: colors.muted });
+    drawText((index + 1) + ' / ' + pages.length, right - 32, 27, 9, { color: colors.muted });
+    const stream = 'q\n' + page.join('\n') + '\nQ';
+    const streamId = font + 2 + index;
+    objects[3 + index] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + width + ' ' + height +
+      '] /Resources << /Font << /F1 ' + font + ' 0 R /F2 ' + (font + 1) + ' 0 R >> >> /Contents ' + streamId + ' 0 R >>';
     objects[streamId] = '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream';
   });
-  objects[fontId] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
-
   let pdf = '%PDF-1.4\n';
   const offsets = [0];
   for (let id = 1; id < objects.length; id++) {
-    if (!objects[id]) continue;
     offsets[id] = pdf.length;
     pdf += id + ' 0 obj\n' + objects[id] + '\nendobj\n';
   }
   const xref = pdf.length;
-  const maxId = objects.length - 1;
-  pdf += 'xref\n0 ' + (maxId + 1) + '\n';
-  pdf += '0000000000 65535 f \n';
-  for (let id = 1; id <= maxId; id++) {
-    pdf += (offsets[id] || 0).toString().padStart(10, '0') + ' 00000 n \n';
-  }
-  pdf += 'trailer\n<< /Size ' + (maxId + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+  pdf += 'xref\n0 ' + objects.length + '\n0000000000 65535 f \n';
+  for (const offset of offsets.slice(1)) pdf += String(offset).padStart(10, '0') + ' 00000 n \n';
+  pdf += 'trailer\n<< /Size ' + objects.length + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
   return new Blob([Uint8Array.from(pdf, char => char.charCodeAt(0) & 0xff)], { type: 'application/pdf' });
 }
 
@@ -167,8 +167,6 @@ const profileLabels = { colaborador: 'Colaborador CN', contratista: 'Contratista
 const typeLabel = value => profileLabels[value] || 'Sin perfil';
 const profileOptions = Object.entries(profileLabels).map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('');
 const siteName = 'Soporte de Aprendizaje Técnico de Envasado';
-const sourceLink = (code, page, courseId) => '/capacitacion/documentos/' + encodeURIComponent(code) + '.pdf?curso=' +
-  encodeURIComponent(courseId) + (page ? '#page=' + page : '');
 let adminData;
 let adminSession;
 let activeExam;
@@ -296,7 +294,7 @@ function lessonBody(lesson) {
   const figure = picture ? '<figure><button type="button" class="training-figure" data-figure="' + safe(picture.href) +
     '" data-description="' + safe(picture.description) + '"><img loading="lazy" src="' + safe(picture.href) +
     '" alt="' + safe(picture.description) + '"><span>Ampliar figura</span></button><figcaption>' +
-    safe(picture.description) + (picture.page ? ' · ' + safe(picture.code) + ', p. ' + picture.page : '') + '</figcaption></figure>' : '';
+    safe(picture.description) + '</figcaption></figure>' : '';
   const overview = '<div' + (figure ? ' class="training-lesson"' : '') + '><div><h4>' + safe(activity.objective) + '</h4><ul>' +
     activity.points.map(point => '<li>' + safe(point) + '</li>').join('') + '</ul></div>' + figure + '</div>';
   if (activity.scenarios?.length) return overview + scenarioPractice(activity.scenarios);
@@ -418,8 +416,7 @@ function continueAfterSafety(origin, completed) {
 function chapterCards(lessons, completed, origin, next) {
   return '<ul class="study-grid">' + lessons.map(lesson => {
     const status = completed?.includes(lesson.id) ? (origin ? 'Revisado' : 'Estudiado') : '';
-    const source = studyCourse.documents.find(document => document.code === lesson.code);
-    const label = status || lesson.reference || (origin ? (source.origin || lesson.code) : 'Página ' + lesson.page);
+    const label = status || (origin ? 'Seguridad' : 'Capítulo');
     const card = '<span>' + safe(lesson.title) + '</span><small>' +
       safe(lesson.pending ? 'Primero revisa la seguridad inicial' : label) + '</small>';
     return '<li>' + (lesson.pending ? '<div class="study-card study-card-locked">' + card + '</div>' :
@@ -438,22 +435,17 @@ function modulePage(manual, completed, showSafety = false) {
   const procedure = manual.chapters.filter(chapter => !ids.includes(chapter.id));
   const next = completed && safety.find(lesson => !completed.includes(lesson.id));
   const showReview = safety.length > 0;
-  const sourceDocuments = showReview ? studyCourse.documents.filter(document => safety.some(lesson => lesson.code === document.code)) : [manual];
-  const originals = sourceDocuments.filter(document => document.pdfHref);
-  const links = originals.length ? '<div class="study-actions">' + originals.map(document =>
-    '<a class="btn" href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">PDF original · ' + safe(document.code) + '</a>'
-  ).join('') + '</div>' : '';
   const steps = safety.length && procedure.length ? '<nav class="study-actions" aria-label="Secciones del procedimiento">' +
     '<a class="btn primary" href="' + manualSafetyHref(manual.code) + '">Seguridad</a>' +
     '<a class="btn" href="' + libraryView.manualLink(manual.code) + '">Procedimiento</a></nav>' : '';
   const review = '<section class="panel safety-panel" id="course-safety"><div class="row"><h2>Seguridad</h2>' +
     (completed ? '<strong>' + safety.filter(lesson => completed.includes(lesson.id)).length + ' de ' + safety.length + ' estudiados</strong>' : '') +
-    '</div>' + chapterCards(safety, completed, manual.code, next) + links + '</section>';
+    '</div>' + chapterCards(safety, completed, manual.code, next) + '</section>';
   const chapters = '<section class="panel procedure-panel"><h2>Capítulos del procedimiento</h2>' +
     (completed ? libraryView.bar(procedure.filter(chapter => completed.includes(chapter.id)).length, procedure.length, 'Avance del procedimiento') : '') +
-    chapterCards(procedure, completed) + links + '</section>';
+    chapterCards(procedure, completed) + '</section>';
   show('<div class="study-page-nav">' + libraryView.btn('← Volver al curso', manual.listHref) + '</div>' +
-    '<section class="panel study-heading"><p>' + safe(manual.code) + '</p><h1>' + safe(manual.title) + '</h1><p>' +
+    '<section class="panel study-heading"><h1>' + safe(manual.title) + '</h1><p>' +
     safe(manual.objective) + '</p>' + steps + '</section>' +
     (showReview ? review + chapters : chapters));
 }
@@ -474,14 +466,11 @@ function chapterPage(manual, index, completed, origin) {
     .find(item => item.id !== chapter.id && !item.pending && (completed ? !completed.includes(item.id) : required.indexOf(item.id) > required.indexOf(chapter.id)));
   const next = isSafety ? nextSafety : manual.chapters.slice(index).find(item => !required.includes(item.id) && !item.pending);
   const lastProcedure = Boolean(completed && !isSafety && !manual.chapters.slice(index).some(item => !required.includes(item.id)));
-  const source = studyCourse.documents.find(item => item.code === chapter.code);
   const canContinue = isSafety && !origin.chapters.some(item => item.pending) &&
     origin.chapters.some(item => !required.includes(item.id));
   show('<div class="study-page-nav">' + back + '</div><section class="panel study-content"><div class="row"><span class="eyebrow">' +
     (isSafety ? 'SEGURIDAD' : 'PROCEDIMIENTO') + '</span>' + (read ? '<strong>' + (isSafety ? 'Revisado' : 'Estudiado') + '</strong>' : '') +
     '</div><h1>' + safe(chapter.title) + '</h1>' +
-    (chapter.reference || source.origin ? '<p class="study-source">Fuente · ' + safe(source.code) + ' · ' +
-      safe(chapter.reference || source.origin) + '</p>' : '') +
     lessonBody(chapter) +
     '</section>' +
     '<div class="study-actions chapter-nav">' +
@@ -535,20 +524,11 @@ function renderStudy() {
   if (section === 'evaluacion' && completed) {
     return show('<div class="study-page-nav">' + libraryView.btn('← Volver al curso', courseLink) + '</div>' + evaluationPanel(course));
   }
-  if (section === 'trazabilidad') {
-    const list = manual ? [manual] : modules;
-    return show('<section class="panel"><h1>Matriz de trazabilidad</h1><p><a href="' + courseLink + '">' +
-      (completed ? 'Volver a mi curso' : 'Volver a la biblioteca') + '</a></p>' +
-      table(['Código', 'Página de la fuente', 'Capítulo', 'Figura'], list.flatMap(entry => entry.chapters.map((item, position) =>
-        '<tr><td>' + safe(entry.code) + '</td><td>' + safe(item.reference || item.page) + '</td><td><a href="' + chapterLink(entry.code, position + 1) + '">' +
-        safe(item.title) + '</a></td><td>' + (item.picture?.page ? safe(item.picture.code) + ', p. ' + item.picture.page :
-          safe(item.picture?.description || '—')) + '</td></tr>'))) + '</section>');
-  }
   const procedures = modules.filter(item => !item.embeddedSafety);
   const visibleModules = procedures.length ? procedures : modules;
   const back = completed ? '/capacitacion/#biblioteca' : '/administracion/#ensenanzas';
   show('<div class="study-page-nav">' + libraryView.btn(completed ? '← Mis cursos' : '← Cursos y Biblioteca', back) + '</div>' + libraryView.page({
-    manuals: visibleModules, title: course.libraryTitle, example: visibleModules[0].code,
+    manuals: visibleModules, title: course.libraryTitle, example: visibleModules[0].title, showReferences: false,
     description: course.description, listTitle: course.safety ? 'Procedimientos' : undefined,
     extra: '<p class="notice">' + safe(course.notice) + '</p>'
   }));
@@ -606,7 +586,7 @@ function renderExam(exam) {
   show('<section class="panel"><span class="eyebrow">EVALUACIÓN DEL CURSO</span><h1>' +
     safe(studyCourse.libraryTitle) + '</h1><button id="return-course" type="button">Volver al curso</button>' +
     '<form id="exam" class="training-exam">' +
-    exam.questions.map((question, index) => '<fieldset data-code="' + safe(question.code) + '"><legend>' + (index + 1) + '. ' + safe(question.prompt) + '</legend>' +
+    exam.questions.map((question, index) => '<fieldset><legend>' + (index + 1) + '. ' + safe(question.prompt) + '</legend>' +
       '<p class="training-question-category">' + (question.safety ? 'Seguridad' : 'Procedimiento') + '</p>' +
       question.options.map((option, position) => '<label class="radio-choice"><input type="radio" name="q' + index + '" value="' + position +
         '" required' + (saved[index] === String(position) ? ' checked' : '') + '><span>' + safe(option) + '</span></label>').join('') + '</fieldset>').join('') +
@@ -620,7 +600,7 @@ function evaluationOutcome(attempt, heading) {
     (attempt.safetyRequired ? '<p>Seguridad: ' + attempt.safetyCorrect + ' de ' + attempt.safetyTotal +
       ' correctas. Mínimo para aprobar: ' + attempt.safetyRequired + '.</p>' : '') +
     (wrong.length ? '<p><strong>Temas para reforzar</strong></p><ul class="training-docs">' + wrong.map(answer => '<li><strong>' + safe(answer.title) +
-      '</strong> · ' + safe(answer.expected) + ' · ' + safe(answer.code) + ' · ' + safe(answer.reference || ('p. ' + answer.page)) +
+      '</strong> · ' + safe(answer.expected) +
       '</li>').join('') + '</ul>' : '');
 }
 
@@ -701,12 +681,12 @@ function renderAdmin(data) {
     areaOptions(data) + '</select></label><label class="dashboard-filter">Perfil<select id="dashboard-profile"><option value="">Todos los perfiles</option>' +
     profileOptions + '</select></label></div><div id="admin-summary"></div></section>' +
     '<section class="panel admin-view" id="view-ensenanzas"><div class="dashboard-heading"><div><h2>Cursos y Biblioteca</h2>' +
-    '<p>Consulta el PDF original y el procedimiento interactivo de cada material cargado.</p></div></div>' + teachingCatalog(data) + '</section>' +
+    '<p>Revisa los contenidos de estudio y las respuestas del banco de evaluación.</p></div></div>' + teachingCatalog(data) + '</section>' +
     '<section class="panel admin-view" id="view-preparar"><div class="dashboard-heading"><div><h2>Preparar enseñanza</h2>' +
     '<p>Selecciona uno o varios cursos y genera un código individual de acceso.</p></div></div><form id="assign" class="assignment-form">' +
     '<div class="assignment-fields"><fieldset><legend>Cursos asignados</legend>' +
     '<label>Selecciona uno o más cursos<select name="courses" multiple size="8" required>' + data.catalog.map(course => '<option value="' + safe(course.id) + '">' +
-      safe(course.title) + ' · ' + course.documents + ' PDF</option>').join('') + '</select></label>' +
+      safe(course.title) + ' · ' + course.lessons + ' capítulos</option>').join('') + '</select></label>' +
     '<details class="training-reference"><summary>Revisar contenido y evaluación</summary><div id="assignment-preview"></div></details></fieldset>' +
     '<fieldset><legend>Datos del participante</legend><div class="training-data">' +
     '<label>Nombre completo<input name="name" autocomplete="off" maxlength="100" required></label>' +
@@ -865,33 +845,27 @@ function renderDashboard() {
 
 function teachingMeta(course) {
   const count = (items, noun) => items.length + ' ' + noun + (items.length === 1 ? '' : 's');
-  return count(course.lessons, 'clase') + ' · ' + count(course.documents, 'documento');
+  return count(course.lessons, 'clase');
 }
 
 function questionBankDetails(course) {
   return '<details class="training-item evaluation-bank"><summary>Ver banco de preguntas (' +
     course.questionBank.length + ')</summary><ol>' + course.questionBank.map(question =>
       '<li><strong>' + (question.safety ? 'Seguridad' : 'Procedimiento') + '</strong> · ' + safe(question.prompt) +
-      '<br><small>Respuesta correcta · ' + safe(question.answer) + ' · ' + safe(question.code) + ' · ' +
-      safe(question.reference || ('p. ' + question.page)) + '</small></li>'
+      '<p><strong>Respuesta correcta</strong> ' + safe(question.answer) + '</p>' +
+      (question.title ? '<small>Capítulo · ' + safe(question.title) + '</small>' : '') + '</li>'
     ).join('') + '</ol></details>';
 }
 
 function coursePreview(course) {
   return '<p class="teaching-meta">' + teachingMeta(course) + ' · Aprobación ' + course.passingScore + '/100</p>' +
-    '<p>' + safe(course.sourceContext || 'Los PDF identifican equipos de ' + course.sourceLine + '.') + '</p>' +
     '<details class="training-item"><summary>Competencias y contenido de estudio</summary><ol>' +
-    course.lessons.map(lesson => '<li><strong>' + safe(lesson.title) + '</strong><p>' + safe(lesson.study) + '</p>' +
-      (lesson.reference ? '<small>' + safe(lesson.reference) + '</small>' :
-        '<a href="' + sourceLink(lesson.code, lesson.page, course.id) + '" target="_blank" rel="noopener">' + safe(lesson.code) + ' · página ' + lesson.page + '</a>') + '</li>').join('') +
-    '</ol></details><details class="training-item"><summary>Documentos de referencia</summary><ul>' +
-    course.documents.map(document => '<li><a href="' + safe(document.pdfHref) + '" target="_blank" rel="noopener">' +
-      safe(document.filename) + '</a> · ' + document.pages + ' páginas</li>').join('') +
-    '</ul></details>' + questionBankDetails(course);
+    course.lessons.map(lesson => '<li><strong>' + safe(lesson.title) + '</strong><p>' + safe(lesson.study) + '</p></li>').join('') +
+    '</ol></details>' + questionBankDetails(course);
 }
 
 function teachingCatalog(data) {
-  const assigned = data.teaching.map(course => {
+  const assigned = data.teaching.map((course, index) => {
     const count = course.questionBank.length;
     const safetyCount = course.questionBank.filter(question => question.safety).length;
     return '<article class="teaching-card" data-teaching-area="' + safe(course.scope) + '" data-teaching-text="' +
@@ -901,9 +875,10 @@ function teachingCatalog(data) {
       '<p class="' + (count >= 30 ? 'teaching-meta' : 'training-warning') + '">' +
       (count >= 30 ? '' : 'Banco incompleto · ') + count + ' preguntas' +
       (count >= 30 ? ' · ' + safetyCount + ' de Seguridad' : ' · requiere revisión') + '</p>' +
-      '<div class="teaching-actions"><a class="btn primary" href="' + safe(course.libraryPath) + '">Abrir curso</a></div></article>';
+      '<div class="teaching-actions"><a class="btn primary" href="' + safe(course.libraryPath) + '">Abrir curso</a>' +
+      '<button type="button" data-teaching-kind="teaching" data-teaching-index="' + index + '">Ver contenidos y respuestas</button></div></article>';
   });
-  return '<div class="teaching-filters"><label>Buscar enseñanza<input type="search" id="teaching-search" placeholder="Nombre o código del procedimiento"></label>' +
+  return '<div class="teaching-filters"><label>Buscar enseñanza<input type="search" id="teaching-search" placeholder="Nombre del curso"></label>' +
     '<label>Área<select id="teaching-area"><option value="">Todas las áreas</option>' + areaOptions(data) + '</select></label></div>' +
     '<p id="teaching-empty" class="dashboard-empty" role="status" hidden>Sin coincidencias. Ajusta la búsqueda o el área.</p>' +
     '<section data-teaching-group><div class="teaching-grid">' + assigned.join('') + '</div></section>';
@@ -951,7 +926,7 @@ function refreshAssignmentPreview() {
   const courses = adminData.teaching.filter(course => selected.includes(course.id));
   document.getElementById('assignment-preview').innerHTML = courses.length
     ? '<ul>' + courses.map(course => '<li><strong>' + safe(course.title) + '</strong> · ' +
-      course.documents.length + ' PDF · ' + course.lessons.length + ' capítulos · banco de ' +
+      course.lessons.length + ' capítulos · banco de ' +
       course.questionBank.length + '/30 preguntas' + (course.questionBank.length < 30 ? ' (requiere revisión)' : '') +
       '</li>').join('') + '</ul>'
     : '<p>Selecciona uno o más cursos para revisar la asignación.</p>';

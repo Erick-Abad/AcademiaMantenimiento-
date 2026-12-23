@@ -152,7 +152,7 @@ module.exports = [{
   scope: 'Herramientas',
   title: 'Uso seguro de herramientas eléctricas',
   sourceLine: 'Sin línea específica',
-  sourceContext: 'El procedimiento de referencia pertenece a Bucaramanga.',
+
   description: 'Seguridad para pulidora, mototool, taladros, llave de impacto y equipo de soldadura.',
   notice: 'Verifica el procedimiento vigente en tu planta, la autorización de trabajo y los requisitos del modelo antes de intervenir.',
   passingScore: 70,

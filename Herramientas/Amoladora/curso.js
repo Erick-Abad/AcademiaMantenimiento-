@@ -124,9 +124,9 @@ module.exports = [{
   scope: 'Herramientas',
   title: 'Uso seguro de la amoladora',
   sourceLine: 'Sin línea específica',
-  sourceContext: 'Las fuentes pertenecen a Tuxtepec y Dante Robino. Confirma el procedimiento vigente en tu planta.',
-  description: 'Operación y verificación visual de la amoladora a partir de dos documentos de referencia.',
-  notice: 'Las fuentes son de dos plantas. Confirma los EPP, el equipo y los accesorios aprobados en tu planta antes de operar.',
+
+  description: 'Preparación, operación y verificación de la amoladora.',
+  notice: 'Comprueba que la guarda, el disco y la protección personal sean adecuados para la tarea.',
   passingScore: 70,
   documents: [
     {

@@ -69,7 +69,7 @@ const chapters = [
     ],
     practice: ['Al revisar la prensa notas que la pieza tiene juego. ¿Qué corresponde?',
       'Corregir la fijación y volver a verificar con la máquina apagada', 'Ajustar la prensa con el cortador girando', 'Mantener la pieza firme con una mano'],
-    feedback: 'La guía exige comprobar que la pieza esté firmemente sujeta antes de operar.',
+    feedback: 'Comprueba que la pieza esté firmemente sujeta antes de operar.',
     exam: ['¿En qué estado debe estar la máquina al comprobar la fijación?',
       'Apagada', 'En marcha con avance lento', 'En giro sin avanzar', 'En movimiento con la guarda abierta']
   },
@@ -112,7 +112,7 @@ module.exports = [{
   scope: 'Herramientas',
   title: 'Operación segura de fresadora',
   sourceLine: 'Sin línea específica',
-  sourceContext: 'Los dos procedimientos pertenecen a Torreón. Confirma su aplicación con el responsable de tu planta.',
+
   description: 'Preparación, operación y cierre seguro de la fresadora de taller.',
   notice: 'Verifica la autorización, los EPP y el procedimiento de bloqueo de tu planta antes de usar el equipo.',
   passingScore: 70,

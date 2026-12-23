@@ -17,7 +17,7 @@ globalThis.AcademiaBiblioteca = (() => {
       '<option value="' + esc(Array.isArray(item) ? item[0] : item) + '">' + esc(Array.isArray(item) ? item[1] : item) + '</option>').join('') + '</select></label>';
   }
 
-  function page({ manuals, title, description, example, extra = '', listTitle = 'Biblioteca de procedimientos' }) {
+  function page({ manuals, title, description, example, extra = '', listTitle = 'Biblioteca de procedimientos', showReferences = true }) {
     const distinct = key => [...new Set(manuals.map(manual => manual[key] || 'Por confirmar'))].sort();
     const chapters = manuals.reduce((sum, manual) => sum + manual.chapters.length, 0);
     return '<section class="hero"><div><span class="eyebrow">SOPORTE DE APRENDIZAJE TÉCNICO DE ENVASADO</span><h1>' + esc(title) + '</h1>' +
@@ -26,11 +26,11 @@ globalThis.AcademiaBiblioteca = (() => {
       (manuals.length === 1 ? 'procedimiento' : 'procedimientos') + ' de estudio</span><strong>' +
       chapters + '</strong><span>' + (chapters === 1 ? 'capítulo' : 'capítulos') + '</span></aside></section>' +
       '<section class="panel"><h2>' + esc(listTitle) + '</h2><form class="filters" id="library-filters"><label class="search">' +
-      'Buscar por nombre, máquina o código<input type="search" name="search" placeholder="' + esc('Ej. ' + example) + '"></label>' +
-      filterSelect('line', 'Línea en la fuente', [...new Set(manuals.flatMap(manual => manual.lines))].sort((a, b) => a - b)
+      (showReferences ? 'Buscar por nombre, máquina o código' : 'Buscar por nombre o máquina') + '<input type="search" name="search" placeholder="' + esc('Ej. ' + example) + '"></label>' +
+      filterSelect('line', showReferences ? 'Línea en la fuente' : 'Línea', [...new Set(manuals.flatMap(manual => manual.lines))].sort((a, b) => a - b)
         .map(line => [line, 'Línea ' + line]).concat(manuals.some(manual => !manual.lines.length) ? [['?', 'Sin línea indicada']] : [])) +
       filterSelect('machine', 'Máquina', distinct('machine')) + filterSelect('category', 'Categoría', distinct('category')) +
-      filterSelect('revision', 'Revisión', distinct('revision')) + '</form><p class="muted" id="library-count" aria-live="polite"></p>' +
+      (showReferences ? filterSelect('revision', 'Revisión', distinct('revision')) : '') + '</form><p class="muted" id="library-count" aria-live="polite"></p>' +
       '<div id="library-cards" class="grid"></div></section>' + extra;
   }
 
@@ -52,8 +52,8 @@ globalThis.AcademiaBiblioteca = (() => {
         const href = manualLink(manual.code);
         const title = manual.action ? esc(manual.title) : '<a href="' + href + '">' + esc(manual.title) + '</a>';
         return '<article class="manual-card"><div class="card-top">' + badge(manual.category) + '<span>' + esc(lineText(manual)) +
-          '</span></div><h2>' + title + '</h2><p class="code">' + esc(manual.code) +
-          ' · Rev. ' + esc(manual.revision || 'por confirmar') + '</p>' +
+          '</span></div><h2>' + title + '</h2>' + (manual.action ? '' : '<p class="code">' + esc(manual.code) +
+          ' · Rev. ' + esc(manual.revision || 'por confirmar') + '</p>') +
           (manual.courseTitle ? '<p class="muted">' + esc(manual.courseTitle) + '</p>' : '') +
           '<p>' + esc(manual.objective) + '</p><div class="card-progress"><small>' +
           (done === null ? countLabel(manual.chapters.length, 'capítulos') : done + '/' + manual.chapters.length + ' capítulos estudiados') +

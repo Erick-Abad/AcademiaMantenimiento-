@@ -1,5 +1,4 @@
 const path = require('node:path');
-const lototo = require('./lototo');
 
 const source = {
   code: 'GYE-ENV-SWI-1013',
@@ -55,7 +54,7 @@ const overhaulChapters = [
     id: 12, page: 3, title: 'Bloqueo LOTOTO',
     objective: 'Aplica el aislamiento y los controles de seguridad del equipo.',
     points: [
-      'Identifica y bloquea las fuentes de energía según la ficha LOTOTO GYE-ENV-LOT-015.',
+      'Identifica y bloquea las fuentes de energía según los controles de aislamiento vigentes para el equipo.',
       'Revisa los riesgos relevantes antes de iniciar y elimina acciones o condiciones inseguras.',
       'Mantén el bloqueo y verifica el cumplimiento de la cartilla correspondiente.'
     ],
@@ -71,8 +70,8 @@ const overhaulChapters = [
         ['Continuar si la viga está suspendida', 'Suspender una carga no elimina las demás energías del equipo.']
       ]]
     ],
-    prompt: '¿Qué referencia guía el bloqueo LOTOTO para el pasteurizador de Línea 1?',
-    options: ['GYE-ENV-LOT-015 - Pasteurizador', 'GYE-ENV-SWI-920', 'El registro de repuestos SAP', 'La guía de nivelación láser']
+    prompt: 'El equipo está detenido y aún falta comprobar energía cero. ¿Qué haces antes de intervenir?',
+    options: ['Mantener la intervención detenida hasta que el personal autorizado confirme energía cero', 'Empezar si el motor principal está apagado', 'Usar el registro de repuestos para validar el aislamiento', 'Continuar si el acceso está despejado']
   },
   {
     id: 13, page: 4, title: 'Desmontaje del fulcro',
@@ -150,7 +149,7 @@ const overhaulChapters = [
     id: 16, page: 7, title: 'Verificación final y restitución',
     objective: 'Completa la verificación antes del desbloqueo LOTOTO.',
     points: [
-      'Ejecuta GYE-ENV-SWI-912 para verificar el estado del emparrillado.',
+      'Verifica el estado del emparrillado antes de coordinar la restitución del equipo.',
       'Confirma que todas las partes y protecciones quedaron restituidas.',
       'Solo después de la verificación coordinada autoriza el desbloqueo LOTOTO.'
     ],
@@ -162,14 +161,14 @@ const overhaulChapters = [
         ['Sí, si el equipo se arranca a baja velocidad', 'La velocidad baja no sustituye la reinstalación de protecciones.']
       ]],
       ['Verificación del emparrillado', 'Antes del desbloqueo falta confirmar el estado del emparrillado. ¿Qué procedimiento se usa?', 0, [
-        ['GYE-ENV-SWI-912', 'GYE-ENV-SWI-912 corresponde a la verificación final del emparrillado.'],
-        ['GYE-ENV-SWI-920', 'Ese SWI describe el overhaul, no la verificación final del emparrillado.'],
-        ['GYE-ENV-LOT-015', 'La ficha LOTOTO controla el bloqueo y no sustituye la verificación del emparrillado.'],
+        ['Verificar las condiciones del emparrillado', 'La comprobación final confirma el estado del emparrillado antes de restituir el equipo.'],
+        ['Registrar únicamente el montaje', 'El registro no confirma el estado final del conjunto.'],
+        ['Dar por concluida la revisión con el bloqueo aplicado', 'El aislamiento protege durante el trabajo y la verificación final comprueba el estado del montaje.'],
         ['El registro de repuestos', 'Los repuestos no verifican el estado del emparrillado.']
       ]]
     ],
-    prompt: '¿Qué procedimiento se ejecuta antes del desbloqueo LOTOTO para verificar el emparrillado?',
-    options: ['GYE-ENV-SWI-912', 'GYE-ENV-LOT-015', 'GYE-ENV-SWI-920', 'GYE-ENV-SWI-1013']
+    prompt: 'Antes de coordinar la restitución, ¿qué comprobación indica que el montaje está listo para cerrar?',
+    options: ['Confirmar el estado del emparrillado mediante la verificación final', 'Anotar únicamente la hora de montaje', 'Revisar solo el inventario de cubiertas', 'Dejar el chequeo para el siguiente turno']
   }
 ];
 
@@ -427,7 +426,7 @@ module.exports = [{
   notice: 'Para intervenir el equipo, verifica el procedimiento vigente, el permiso de trabajo y la cartilla LOTOTO con el personal autorizado.',
   passingScore: 70,
   bankVersion: 5,
-  documents: [source, lototo.source, overhaul],
+  documents: [source, overhaul],
   lessons: [...chapters.map(({ page, figurePage, figure, title, objective, points, scenarios, practice, feedback, exam }, index) => ({
     id: index + 1, code: source.code, page, title, study: objective,
     activity: { objective, points, ...(scenarios ?
@@ -443,7 +442,7 @@ module.exports = [{
       file: path.join('Pasteurizadora/L1/recursos', id + '.jpg')
     },
     prompt, options
-  })), ...lototo.lessons, ...overhaulChapters.map(({ id, code, page, title, objective, points, scenarios, picture, prompt, options }) => ({
+  })), ...overhaulChapters.map(({ id, code, page, title, objective, points, scenarios, picture, prompt, options }) => ({
     id, code: overhaul.code, page, title, study: objective,
     activity: { objective, points,
       ...(scenarios ? { scenarios: scenarios.map(([title, prompt, correct, choices]) => ({ title, prompt, correct, choices })) } : {}),
